@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Teacher — معلّمك الذكي التفاعلي</title>
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#000000" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="robot-bg-page text-zinc-100 min-h-screen flex flex-col">
+
+  <!-- الرأس (Header) نظيف وبسيط -->
+  <header class="bg-black/80 backdrop-blur-md border-b border-zinc-900 sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- زر القائمة الجانبية الحديثة -->
+        <button
+          id="btnOpenSettings"
+          type="button"
+          title="القائمة والمحادثات والإعدادات"
+          aria-label="فتح القائمة"
+          class="w-10 h-10 rounded-full hover:bg-zinc-900 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+        >
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+
+        <img src="assets/favicon.svg" alt="شعار AI Teacher" class="w-8 h-8 rounded-lg shadow-sm shrink-0" />
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-bold text-white leading-tight">AI Teacher</h1>
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400" title="متصل"></span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button
+          id="btnSaveChat"
+          type="button"
+          title="حفظ المحادثة"
+          aria-label="حفظ المحادثة"
+          class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-emerald-400 flex items-center justify-center transition-colors"
+        >
+          <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+        </button>
+        <button
+          id="btnExportChat"
+          type="button"
+          title="تصدير المحادثة"
+          aria-label="تصدير المحادثة"
+          class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-indigo-400 flex items-center justify-center transition-colors"
+        >
+          <i data-lucide="download" class="w-4 h-4"></i>
+        </button>
+        <button
+          id="btnClearChat"
+          type="button"
+          title="محادثة جديدة"
+          aria-label="محادثة جديدة"
+          class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center transition-colors"
+        >
+          <i data-lucide="square-pen" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- المحتوى الرئيسي: نافذة المحادثة الداكنة -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-6 py-4 flex flex-col">
+    <section class="flex-1 flex flex-col bg-zinc-950/85 backdrop-blur-md rounded-3xl border border-zinc-800/80 shadow-2xl overflow-hidden min-h-[560px] max-h-[84vh]">
+      <!-- شريط ألوان الطيف أثناء التفكير -->
+      <div id="spectrumThinkingBar" class="hidden h-1 w-full spectrum-gradient"></div>
+
+      <!-- منطقة المحادثة -->
+      <div id="chatMessages" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div id="welcomeHero" class="py-10 px-3 text-center space-y-5">
+          <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg">
+            <i data-lucide="sparkles" class="w-7 h-7"></i>
+          </div>
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-zinc-100">أهلًا بك في AI Teacher</h2>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">اسألني أي شيء، أرفق صورة لتحليلها أو تعديلها، أو ابدأ مكالمة صوتية مباشرة</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-right">
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="code-2" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+              <span>اكتب لي مثال كود بايثون بسيط</span>
+            </button>
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="book-open" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+              <span>ما مواعيد العمل والأسعار؟</span>
+            </button>
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="lightbulb" class="w-4 h-4 text-amber-400 shrink-0"></i>
+              <span>اشرح لي الذكاء الاصطناعي ببساطة</span>
+            </button>
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="history" class="w-4 h-4 text-violet-400 shrink-0"></i>
+              <span>اشرح لي ما قلته سابقًا باختصار</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- نموذج الإدخال -->
+      <div class="p-3 sm:p-4 bg-zinc-950/95 border-t border-zinc-900 space-y-2">
+        <!-- شريط معاينة الصورة المرفقة -->
+        <div id="attachmentBar" class="hidden flex items-center justify-between gap-3 p-2 rounded-2xl bg-zinc-900 border border-zinc-800">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img id="attachmentPreview" src="" alt="معاينة الصورة المرفقة" class="w-11 h-11 rounded-xl object-cover border border-zinc-700 shrink-0" />
+            <div class="min-w-0">
+              <div id="attachmentName" class="text-xs font-semibold text-zinc-200 truncate">image.png</div>
+              <div class="text-[11px] text-zinc-400">جاهزة للتحليل أو التعديل</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              id="btnEditAttachedImage"
+              type="button"
+              class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-zinc-800 text-indigo-300 hover:bg-zinc-700 transition-colors font-semibold"
+            >
+              <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+              <span>تعديل</span>
+            </button>
+            <button
+              id="btnRemoveAttachment"
+              type="button"
+              aria-label="إزالة الصورة"
+              class="p-1.5 rounded-xl text-zinc-400 hover:text-rose-400 hover:bg-rose-950/60 transition-colors"
+            >
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <input id="imageFileInput" type="file" accept="image/*" class="hidden" />
+
+        <div id="spectrumInputShell" class="spectrum-input-shell">
+          <form id="chatForm" class="bg-zinc-950 rounded-[1rem] p-1.5 flex items-center gap-1.5">
+            <button
+              id="btnAttachImage"
+              type="button"
+              title="إرفاق صورة للتحليل أو التعديل"
+              aria-label="إرفاق صورة"
+              class="w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900 flex items-center justify-center transition-colors shrink-0"
+            >
+              <i data-lucide="paperclip" class="w-5 h-5"></i>
+            </button>
+
+            <input
+              id="userInput"
+              type="text"
+              autocomplete="off"
+              placeholder="اسأل AI Teacher..."
+              class="flex-1 bg-transparent text-zinc-100 placeholder-zinc-500 px-2 py-2 text-sm focus:outline-none min-w-0"
+            />
+
+            <button
+              id="btnStartCall"
+              type="button"
+              title="مكالمة صوتية مباشرة"
+              aria-label="بدء مكالمة صوتية"
+              class="w-10 h-10 rounded-xl bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 hover:bg-emerald-900 flex items-center justify-center transition-colors shrink-0"
+            >
+              <i data-lucide="phone-call" class="w-4 h-4"></i>
+            </button>
+
+            <button
+              id="btnSend"
+              type="submit"
+              class="inline-flex items-center gap-1.5 bg-gradient-to-l from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm px-4 sm:px-5 py-2.5 rounded-xl transition-all shadow-sm shrink-0"
+            >
+              <span>إرسال</span>
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- خلفية معتمة للقائمة الجانبية -->
+  <div id="drawerBackdrop" class="hidden fixed inset-0 bg-black/75 backdrop-blur-xs z-30 transition-opacity"></div>
+
+  <!-- القائمة الجانبية الحديثة (أسلوب أسود نقي وبسيط) -->
+  <aside
+    id="settingsDrawer"
+    aria-label="القائمة الرئيسية"
+    class="fixed top-0 right-0 h-full w-[88vw] max-w-[340px] bg-black text-zinc-100 shadow-2xl border-l border-zinc-900 z-40 transform translate-x-full transition-transform duration-300 flex flex-col"
+  >
+    <!-- الرأس -->
+    <div class="px-5 pt-5 pb-3 flex items-center justify-between">
+      <h2 class="text-2xl font-extrabold text-white tracking-tight">AI Teacher</h2>
+      <div class="flex items-center gap-1">
+        <button id="btnToggleSearchChats" type="button" aria-label="بحث في المحادثات" class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-300 flex items-center justify-center transition-colors">
+          <i data-lucide="search" class="w-5 h-5"></i>
+        </button>
+        <button id="btnCloseSettings" type="button" aria-label="إغلاق القائمة" class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-300 flex items-center justify-center transition-colors">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- شريط بحث مخفي يظهر عند الضغط على أيقونة البحث -->
+    <div id="chatSearchBox" class="hidden px-5 pb-3">
+      <input
+        id="chatSearchInput"
+        type="text"
+        placeholder="ابحث في المحادثات..."
+        class="w-full bg-zinc-900 border border-zinc-800 rounded-full px-4 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+      />
+    </div>
+
+    <!-- القائمة الرئيسية النظيفة -->
+    <div class="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+      <nav class="space-y-1">
+        <button id="navOpenImages" type="button" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
+          <i data-lucide="image" class="w-5 h-5 text-zinc-400"></i>
+          <span>الصور</span>
+        </button>
+        <button id="navToggleRulesMode" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
+          <span class="flex items-center gap-3.5">
+            <i data-lucide="list-filter" class="w-5 h-5 text-zinc-400"></i>
+            <span>وضع القواعد</span>
+          </span>
+          <span id="rulesModePill" class="text-[11px] px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800">مغلق</span>
+        </button>
+      </nav>
+
+      <!-- قسم المحادثات -->
+      <div class="space-y-2 pt-2 border-t border-zinc-900">
+        <div class="px-3 flex items-center justify-between">
+          <span class="text-xs font-semibold text-zinc-500">المحادثات</span>
+          <span id="savedCountBadge" class="text-[11px] text-zinc-500">0</span>
+        </div>
+        <div id="savedChatsList" class="space-y-1 text-sm"></div>
+      </div>
+    </div>
+
+    <!-- الشريط السفلي العائم (الإعدادات + محادثة جديدة) -->
+    <div class="p-4 border-t border-zinc-900 flex items-center justify-between gap-3 bg-black">
+      <button
+        id="btnDrawerNewChat"
+        type="button"
+        class="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm px-5 py-2.5 rounded-full transition-colors shadow-lg flex-1"
+      >
+        <i data-lucide="square-pen" class="w-4 h-4"></i>
+        <span>محادثة جديدة</span>
+      </button>
+      <button
+        id="btnOpenSettingsModal"
+        type="button"
+        title="الإعدادات الأساسية"
+        aria-label="الإعدادات الأساسية"
+        class="w-11 h-11 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 flex items-center justify-center transition-colors shrink-0"
+      >
+        <i data-lucide="settings" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- نافذة الإعدادات الأساسية المختصرة (بدون زحمة المطور) -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-5 py-4 border-b border-zinc-900 flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
+          <span>الإعدادات</span>
+        </h3>
+        <button id="btnCloseSettingsModal" type="button" aria-label="إغلاق" class="w-8 h-8 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+        <!-- الشخصية -->
+        <div class="space-y-1.5">
+          <label for="personaPreset" class="text-xs font-semibold text-zinc-400">شخصية المساعد</label>
+          <select id="personaPreset" class="w-full text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="default" selected>AI Teacher (مساعد شامل)</option>
+            <option value="teacher">معلم ذكاء اصطناعي</option>
+            <option value="academy">مساعد أكاديمية</option>
+            <option value="support">دعم فني رسمي</option>
+            <option value="pirate">قبطان مرح</option>
+          </select>
+        </div>
+
+        <!-- تعليمات النظام -->
+        <div class="space-y-1.5">
+          <label for="systemPromptInput" class="text-xs font-semibold text-zinc-400">تعليمات الأسلوب</label>
+          <textarea
+            id="systemPromptInput"
+            rows="3"
+            class="w-full text-xs sm:text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
+          >أنت مساعد ذكي ودود وعملي باسم AI Teacher. قدّم إجابات مباشرة ومنظمة بنقاط واضحة وأمثلة برمجية عند الحاجة، واذكر بصراحة إذا لم تكن متأكدًا من معلومة.</textarea>
+        </div>
+
+        <!-- الاتصال (يُخفى المفتاح تلقائيًا عند الرفع على Render) -->
+        <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-zinc-200">حالة الاتصال</span>
+            <span id="apiModeLabel" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold">محاكاة محلية</span>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
+            <input id="useProxyToggle" type="checkbox" class="rounded text-blue-500 focus:ring-blue-500 bg-zinc-950 border-zinc-700" />
+            <span>استخدام الخادم الآمن</span>
+          </label>
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="الصق مفتاح API (للتجربة المحلية فقط)..."
+            class="w-full text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 placeholder-zinc-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تعديل الصورة (Client-Side Image Editor) -->
+  <div id="imageEditorModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-5 py-3.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="image" class="w-5 h-5 text-indigo-400"></i>
+          <h3 class="text-sm font-bold text-zinc-100">محرر الصور السريع</h3>
+        </div>
+        <button id="btnCloseEditor" type="button" aria-label="إغلاق المحرر" class="w-8 h-8 rounded-full hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <div class="md:col-span-7 bg-zinc-900 rounded-2xl border border-zinc-800 p-2 flex items-center justify-center min-h-[240px]">
+          <canvas id="editorCanvas" class="max-w-full max-h-[340px] rounded-xl"></canvas>
+        </div>
+
+        <div class="md:col-span-5 space-y-3 text-xs">
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-zinc-300">السطوع</span><span id="valBrightness" class="font-mono text-indigo-300">100%</span></div>
+            <input id="filterBrightness" type="range" min="40" max="180" value="100" class="w-full accent-indigo-500" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-zinc-300">التباين</span><span id="valContrast" class="font-mono text-indigo-300">100%</span></div>
+            <input id="filterContrast" type="range" min="40" max="180" value="100" class="w-full accent-indigo-500" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-zinc-300">التشبّع</span><span id="valSaturate" class="font-mono text-indigo-300">100%</span></div>
+            <input id="filterSaturate" type="range" min="0" max="200" value="100" class="w-full accent-indigo-500" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-zinc-300">تمويه (Blur)</span><span id="valBlur" class="font-mono text-indigo-300">0px</span></div>
+            <input id="filterBlur" type="range" min="0" max="10" value="0" class="w-full accent-indigo-500" />
+          </div>
+
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <button id="btnToggleGray" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">أبيض وأسود</button>
+            <button id="btnToggleSepia" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">كلاسيكي</button>
+            <button id="btnRotateRight" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">
+              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i><span>تدوير</span>
+            </button>
+            <button id="btnFlipH" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">
+              <i data-lucide="flip-horizontal" class="w-3.5 h-3.5"></i><span>قلب</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-2 pt-2 border-t border-zinc-800">
+            <button id="btnApplyEditedImage" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-colors">
+              اعتماد وإرفاق في المحادثة
+            </button>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btnDownloadEdited" type="button" class="py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold transition-colors">
+                تحميل
+              </button>
+              <button id="btnResetEditor" type="button" class="py-2 rounded-xl bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 text-zinc-300 font-semibold transition-colors">
+                إعادة ضبط
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة المكالمة الصوتية المباشرة -->
+  <div id="voiceCallModal" class="hidden fixed inset-0 bg-black/95 backdrop-blur-md z-50 flex flex-col items-center justify-between p-6">
+    <div class="w-full max-w-md flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-sm font-bold text-zinc-100">مكالمة مباشرة مع AI Teacher</span>
+      </div>
+      <select id="callLangSelect" class="text-xs bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-lg px-2 py-1">
+        <option value="ar-EG" selected>العربية (مصر)</option>
+        <option value="ar-SA">العربية</option>
+        <option value="en-US">English</option>
+      </select>
+    </div>
+
+    <div class="flex flex-col items-center text-center gap-5 max-w-md w-full">
+      <div id="callOrb" class="call-orb flex items-center justify-center">
+        <i data-lucide="mic" class="w-12 h-12 text-white drop-shadow-md"></i>
+      </div>
+      <div>
+        <div id="callStatusLabel" class="text-lg font-extrabold spectrum-text">جاري الاستماع إليك...</div>
+        <p id="callTimer" class="text-xs font-mono text-zinc-400 mt-1">00:00</p>
+      </div>
+      <div class="w-full min-h-[76px] p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 text-xs sm:text-sm text-zinc-200 leading-relaxed" id="callTranscript">
+        تحدّث الآن وسيسمعك AI Teacher ويرد عليك بصوته مباشرةً...
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <button
+        id="btnToggleMute"
+        type="button"
+        title="كتم أو تشغيل الميكروفون"
+        aria-label="كتم الميكروفون"
+        class="w-14 h-14 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 flex items-center justify-center transition-colors shadow-lg"
+      >
+        <i data-lucide="mic" class="w-6 h-6"></i>
+      </button>
+      <button
+        id="btnEndCall"
+        type="button"
+        title="إنهاء المكالمة"
+        aria-label="إنهاء المكالمة"
+        class="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition-colors shadow-lg"
+      >
+        <i data-lucide="phone-off" class="w-7 h-7"></i>
+      </button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

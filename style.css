@@ -1,0 +1,109 @@
+/* التنسيقات المخصصة لمشروع AI Teacher — الوضع الداكن + ألوان الطيف + وضع المكالمة */
+
+body {
+  font-family: 'Cairo', 'Inter', system-ui, sans-serif;
+  background-color: #09090b;
+  color: #f4f4f5;
+}
+
+/* خلفية الروبوت الخارجية للصفحة مع طبقة داكنة لوضوح النصوص */
+body.robot-bg-page {
+  background-image:
+    linear-gradient(rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.84)),
+    url('assets/robot-bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: 'Fira Code', monospace;
+  direction: ltr;
+  text-align: left;
+}
+
+/* حركة ألوان الطيف (Spectrum Flow) */
+@keyframes spectrumFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes orbPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 28px rgba(139, 92, 246, 0.45), 0 0 60px rgba(236, 72, 153, 0.25); }
+  50% { transform: scale(1.1); box-shadow: 0 0 42px rgba(59, 130, 246, 0.65), 0 0 85px rgba(16, 185, 129, 0.35); }
+}
+
+.spectrum-gradient {
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b, #10b981, #06b6d4, #3b82f6);
+  background-size: 300% 300%;
+  animation: spectrumFlow 2.6s linear infinite;
+}
+
+/* إطار مضيء بألوان الطيف حول مربع الكتابة عند الكتابة أو التفكير */
+.spectrum-input-shell {
+  padding: 2px;
+  border-radius: 1.15rem;
+  background: #27272a;
+  transition: box-shadow 0.3s ease, background 0.3s ease;
+}
+
+.spectrum-input-shell:focus-within,
+.spectrum-input-shell.is-active {
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b, #10b981, #06b6d4, #3b82f6);
+  background-size: 300% 300%;
+  animation: spectrumFlow 2.4s linear infinite;
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.35), 0 0 32px rgba(236, 72, 153, 0.18);
+}
+
+/* مؤشر نصي متدرج بألوان الطيف أثناء التفكير */
+.spectrum-text {
+  background: linear-gradient(90deg, #60a5fa, #c084fc, #f472b6, #fbbf24, #34d399, #60a5fa);
+  background-size: 300% 300%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: spectrumFlow 2s linear infinite;
+}
+
+/* كرة الطيف المتحركة في وضع المكالمة المباشرة */
+.call-orb {
+  width: 148px;
+  height: 148px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b, #10b981, #06b6d4);
+  background-size: 300% 300%;
+  animation: spectrumFlow 3s linear infinite;
+  box-shadow: 0 0 28px rgba(139, 92, 246, 0.35);
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.call-orb.is-listening {
+  animation: spectrumFlow 2s linear infinite, orbPulse 1.4s ease-in-out infinite;
+}
+
+.call-orb.is-speaking {
+  animation: spectrumFlow 1.2s linear infinite, orbPulse 0.9s ease-in-out infinite;
+}
+
+/* تخصيص شريط التمرير (Scrollbar) للوضع الداكن */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+}
