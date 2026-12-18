@@ -408,6 +408,10 @@ const el = {
   callTimer: document.getElementById("callTimer"),
   callTranscript: document.getElementById("callTranscript"),
   btnToggleMute: document.getElementById("btnToggleMute"),
+  btnToggleCallCamera: document.getElementById("btnToggleCallCamera"),
+  btnFlipCallCamera: document.getElementById("btnFlipCallCamera"),
+  callVideoContainer: document.getElementById("callVideoContainer"),
+  callVideoPreview: document.getElementById("callVideoPreview"),
   btnEndCall: document.getElementById("btnEndCall")
 };
 
@@ -538,45 +542,207 @@ el.btnDownloadEdited.addEventListener("click", () => {
 // =========================================================================
 // 10. وضع المكالمة الصوتية المباشرة
 // =========================================================================
-const callState = { active: false, muted: false, recognition: null, timerId: null, seconds: 0 };
+const MAX_CALL_SECONDS = 120; // حد زمني آمن للمكالمة (دقيقتان) للحفاظ على الرصيد
+const callState = {
+  active: false,
+  muted: false,
+  cameraOn: false,
+  facingMode: "environment",
+  stream: null,
+  recognition: null,
+  timerId: null,
+  seconds: 0
+};
 
-function formatCallTime(sec) {
-  return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+function stopCallCamera() {
+  if (callState.stream) {
+    callState.stream.getTracks().forEach(t => { try { t.stop(); } catch {} });
+    callState.stream = null;
+  }
+  callState.cameraOn = false;
+  if (el.callVideoPreview) el.callVideoPreview.srcObject = null;
+  el.callVideoContainer?.classList.add("hidden");
+  el.callOrb?.classList.remove("hidden");
+  if (el.btnToggleCallCamera) {
+    el.btnToggleCallCamera.innerHTML = '<i data-lucide="video-off" class="w-6 h-6"></i>';
+    el.btnToggleCallCamera.classList.remove("bg-blue-600", "text-white", "border-blue-500");
+    if (window.lucide) window.lucide.createIcons();
+  }
 }
 
-function setCallVisual(state, labelText) {
-  el.callStatusLabel.textContent = labelText;
-  el.callOrb.classList.toggle("is-listening", state === "listening");
+async function startCallCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    el.callTranscript.textContent = "المتصفح لا يدعم فتح الكاميرا هنا.";
+    return;
+  }
+  stopCallCamera();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: callState.facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    callState.stream = stream;
+    callState.cameraOn = true;
+    if (el.callVideoPreview) el.callVideoPreview.srcObject = stream;
+    el.callVideoContainer?.classList.remove("hidden");
+    el.callOrb?.classList.add("hidden");
+    if (el.btnToggleCallCamera) {
+      el.btnToggleCallCamera.innerHTML = '<i data-lucide="video" class="w-6 h-6"></i>';
+      el.btnToggleCallCamera.classList.add("bg-blue-600", "text-white", "border-blue-500");
+      if (window.lucide) window.lucide.createIcons();
+    }
+  } catch {
+    el.callTranscript.textContent = "تعذّر فتح الكاميرا. تأكد من السماح للمتصفح بالوصول إلى الكاميرا.";
+  }
+}
+
+function captureCallFrame() {
+  if (!callState.cameraOn || !el.callVideoPreview || !el.callVideoPreview.videoWidth) return null;
+  const vw = el.callVideoPreview.videoWidth;
+  const vh = el.callVideoPreview.videoHeight;
+  const maxW = 640;
+  const scale = vw > maxW ? (maxW / vw) : 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(vw * scale);
+  canvas.height = Math.round(vh * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(el.callVideoPreview, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+  const commaIdx = dataUrl.indexOf(",");
+  return {
+    name: "camera-frame.jpg",
+    mimeType: "image/jpeg",
+    base64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : "",
+    dataUrl
+  };
+}
+
+function formatCallTime(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, "0");
+  const s = String(sec % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function setCallVisual(state, statusText) {
+  el.callStatusLabel.textContent = statusText;
   el.callOrb.classList.toggle("is-speaking", state === "speaking");
 }
 
+const DIALECT_INSTRUCTIONS = {
+  "ar-EG": "أجب باللهجة المصرية العامية المفهومة والواضحة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
+  "ar-SA": "أجب باللهجة السعودية الخليجية المفهومة والواضحة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
+  "ar-LB": "أجب باللهجة الشامية المفهومة والواضحة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
+  "ar-MA": "أجب بلهجة مغاربية واضحة ومبسّطة ومفهومة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
+  "ar-001": "أجب باللغة العربية الفصحى السلسة والواضحة، بأسلوب قصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
+  "en-US": "Reply in clear, natural conversational English suitable for a voice call. Keep it concise, with no emojis, symbols, or markdown formatting.",
+  "fr-FR": "Répondez en français clair et naturel adapté à un appel vocal. Soyez concis, sans emojis ni formatage markdown."
+};
+
+let cachedVoices = [];
+if ("speechSynthesis" in window) {
+  const loadVoices = () => { cachedVoices = window.speechSynthesis.getVoices() || []; };
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function pickBestVoice(targetLang) {
+  const voices = cachedVoices.length ? cachedVoices : (window.speechSynthesis?.getVoices?.() || []);
+  if (!voices.length) return null;
+  const langLower = targetLang.toLowerCase();
+  const baseLang = langLower.split("-")[0];
+
+  const scoreVoice = (v) => {
+    const vl = (v.lang || "").toLowerCase();
+    const vn = (v.name || "").toLowerCase();
+    let score = 0;
+    if (vl === langLower) score += 100;
+    else if (vl.startsWith(baseLang)) score += 60;
+    else return -1;
+    if (/natural|neural|google|microsoft|online|enhanced|premium/.test(vn)) score += 25;
+    if (/ar-eg|egypt|shakir|salma/.test(vl + " " + vn) && langLower === "ar-eg") score += 20;
+    if (/ar-sa|saudi|hamed|zariyah/.test(vl + " " + vn) && langLower === "ar-sa") score += 20;
+    return score;
+  };
+
+  let best = null;
+  let bestScore = -1;
+  for (const v of voices) {
+    const s = scoreVoice(v);
+    if (s > bestScore) { bestScore = s; best = v; }
+  }
+  return best;
+}
+
+function cleanTextForSpeech(raw) {
+  return String(raw || "")
+    .replace(/```[\s\S]*?```/g, "يوجد مثال برمجي مكتوب أمامك في الشات.")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*_`~#>|•\[\](){}]/g, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function splitIntoSpeechChunks(text, maxLen = 170) {
+  const sentences = text.split(/(?<=[.!?؟!\n،])\s+/).filter(Boolean);
+  const chunks = [];
+  let buf = "";
+  for (const s of sentences) {
+    if ((buf + " " + s).trim().length <= maxLen) {
+      buf = (buf + " " + s).trim();
+    } else {
+      if (buf) chunks.push(buf);
+      buf = s;
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks;
+}
+
 function stopSpeechOutput() {
-  try { window.speechSynthesis?.cancel(); } catch {}
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
 function speakTextForCall(text, lang, onDone) {
-  if (!window.speechSynthesis) { onDone?.(); return; }
+  if (!("speechSynthesis" in window)) { if (onDone) onDone(); return; }
   stopSpeechOutput();
-  const cleanText = text.replace(/```[\s\S]*?```/g, " يوجد مثال كود في المحادثة. ").replace(/[*`#]/g, "");
-  const utter = new SpeechSynthesisUtterance(cleanText);
-  utter.lang = lang;
-  utter.rate = 1.02;
-  utter.onend = () => onDone?.();
-  utter.onerror = () => onDone?.();
-  setCallVisual("speaking", "AI Teacher يتحدث...");
-  window.speechSynthesis.speak(utter);
+  const clean = cleanTextForSpeech(text);
+  if (!clean) { if (onDone) onDone(); return; }
+
+  const chunks = splitIntoSpeechChunks(clean);
+  const voice = pickBestVoice(lang);
+  const speechLang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
+  let idx = 0;
+
+  setCallVisual("speaking", "AI Teacher يتحدث الآن...");
+
+  const speakNext = () => {
+    if (!callState.active || idx >= chunks.length) {
+      if (onDone) onDone();
+      return;
+    }
+    const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+    utter.lang = speechLang;
+    if (voice) utter.voice = voice;
+    utter.rate = 0.97;
+    utter.pitch = 1.0;
+    utter.onend = speakNext;
+    utter.onerror = () => { if (onDone) onDone(); };
+    window.speechSynthesis.speak(utter);
+  };
+  speakNext();
 }
 
 function startListeningCycle() {
   if (!callState.active || callState.muted) return;
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    setCallVisual("idle", "المتصفح لا يدعم التعرّف الصوتي (جرّب Chrome أو Edge)");
+    el.callTranscript.textContent = "متصفحك لا يدعم التعرف الصوتي. استخدم Chrome أو Edge على الهاتف أو الكمبيوتر.";
     return;
   }
   try { callState.recognition?.stop(); } catch {}
   const rec = new SpeechRec();
-  rec.lang = el.callLangSelect.value;
+  rec.lang = el.callLangSelect.value === "ar-001" ? "ar-SA" : el.callLangSelect.value;
   rec.interimResults = false;
   rec.maxAlternatives = 1;
   callState.recognition = rec;
@@ -585,16 +751,20 @@ function startListeningCycle() {
   rec.onresult = async (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript?.trim();
     if (!transcript || !callState.active) return;
-    el.callTranscript.textContent = `أنت: «${transcript}»`;
+    const frame = captureCallFrame();
+    el.callTranscript.textContent = `أنت: «${transcript}»${frame ? " (مع لقطة من الكاميرا)" : ""}`;
     setCallVisual("speaking", "جاري التفكير...");
-    createMessageBubble("user", transcript);
-    const { bubble, metaEl } = createMessageBubble("bot", "جاري التفكير...", "مكالمة صوتية");
+    createMessageBubble("user", transcript, "", frame ? frame.dataUrl : null);
+    const { bubble, metaEl } = createMessageBubble("bot", "جاري التفكير...", frame ? "مكالمة فيديو" : "مكالمة صوتية");
+    const chosenLang = el.callLangSelect.value;
+    const dialectHint = DIALECT_INSTRUCTIONS[chosenLang] || DIALECT_INSTRUCTIONS["ar-EG"];
+    const callSystemPrompt = `${el.systemPromptInput.value}\n\n[تعليمات المكالمة الصوتية]: ${dialectHint}`;
     const result = await callLanguageModel(
-      transcript, el.systemPromptInput.value, el.apiKeyInput.value,
-      el.useProxyToggle.checked, null
+      transcript, callSystemPrompt, el.apiKeyInput.value,
+      el.useProxyToggle.checked, frame
     );
     bubble.innerHTML = formatBotMarkdown(result.reply);
-    metaEl.textContent = `${result.sourceNote} • مكالمة صوتية`;
+    metaEl.textContent = `${result.sourceNote} • ${frame ? "مكالمة فيديو" : "مكالمة صوتية"}`;
     el.callTranscript.textContent = result.reply.replace(/[*`#]/g, "").slice(0, 260);
     speakTextForCall(result.reply, el.callLangSelect.value, () => {
       if (callState.active && !callState.muted) startListeningCycle();
@@ -608,13 +778,21 @@ function startListeningCycle() {
   try { rec.start(); } catch {}
 }
 
+function updateCallTimerDisplay() {
+  const remaining = Math.max(0, MAX_CALL_SECONDS - callState.seconds);
+  el.callTimer.textContent = `المتبقي ${formatCallTime(remaining)}`;
+  el.callTimer.classList.toggle("text-amber-400", remaining <= 20);
+  el.callTimer.classList.toggle("text-zinc-400", remaining > 20);
+}
+
 function startVoiceCall() {
   if (appState.mode !== "llm") toggleRulesMode(false);
   callState.active = true;
   callState.muted = false;
   callState.seconds = 0;
-  el.callTimer.textContent = "00:00";
-  el.callTranscript.textContent = "تحدّث الآن وسيسمعك AI Teacher ويرد عليك بصوته مباشرةً...";
+  stopCallCamera();
+  updateCallTimerDisplay();
+  el.callTranscript.textContent = "تحدّث الآن أو اضغط زر الكاميرا ليشرح لك AI Teacher ما تراه بصوته مباشرةً...";
   el.btnToggleMute.innerHTML = '<i data-lucide="mic" class="w-6 h-6"></i>';
   el.btnToggleMute.classList.remove("bg-amber-600", "text-white");
   el.voiceCallModal.classList.remove("hidden");
@@ -622,7 +800,11 @@ function startVoiceCall() {
   clearInterval(callState.timerId);
   callState.timerId = setInterval(() => {
     callState.seconds += 1;
-    el.callTimer.textContent = formatCallTime(callState.seconds);
+    updateCallTimerDisplay();
+    if (callState.seconds >= MAX_CALL_SECONDS) {
+      endVoiceCall();
+      createMessageBubble("bot", "انتهى وقت المكالمة (دقيقتان) تلقائيًا للحفاظ على رصيد الاستخدام. يمكنك بدء مكالمة جديدة في أي وقت!", "تنبيه");
+    }
   }, 1000);
   startListeningCycle();
 }
@@ -631,12 +813,21 @@ function endVoiceCall() {
   callState.active = false;
   clearInterval(callState.timerId);
   try { callState.recognition?.stop(); } catch {}
+  stopCallCamera();
   stopSpeechOutput();
   el.voiceCallModal.classList.add("hidden");
 }
 
 el.btnStartCall.addEventListener("click", startVoiceCall);
 el.btnEndCall.addEventListener("click", endVoiceCall);
+el.btnToggleCallCamera?.addEventListener("click", () => {
+  if (callState.cameraOn) stopCallCamera();
+  else startCallCamera();
+});
+el.btnFlipCallCamera?.addEventListener("click", () => {
+  callState.facingMode = callState.facingMode === "environment" ? "user" : "environment";
+  if (callState.cameraOn) startCallCamera();
+});
 el.btnToggleMute.addEventListener("click", () => {
   callState.muted = !callState.muted;
   if (callState.muted) {
@@ -649,7 +840,6 @@ el.btnToggleMute.addEventListener("click", () => {
     el.btnToggleMute.classList.remove("bg-amber-600", "text-white");
     startListeningCycle();
   }
-  if (window.lucide) window.lucide.createIcons();
 });
 
 // =========================================================================
@@ -852,6 +1042,10 @@ async function handleSendMessage(text) {
     bubble.innerHTML = '<span class="spectrum-text font-bold">جاري التفكير بألوان الطيف...</span>';
 
     let effectivePrompt = el.systemPromptInput.value;
+    if (typeof getLearnedNotesPromptText === "function") {
+      const learnedAddon = getLearnedNotesPromptText();
+      if (learnedAddon) effectivePrompt += "\n\n" + learnedAddon;
+    }
     if (typeof TOOL_MODE_PROMPTS !== "undefined" && activeToolMode && TOOL_MODE_PROMPTS[activeToolMode]) {
       effectivePrompt += "\n\n" + TOOL_MODE_PROMPTS[activeToolMode];
     }
@@ -982,6 +1176,7 @@ function openRatingModal() {
   ratingEl.hintLabel.textContent = "اختر عدد النجوم";
   ratingEl.btnSubmit.disabled = true;
   ratingEl.modal.classList.remove("hidden");
+  if (typeof loadRatingHighlights === "function") loadRatingHighlights();
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -1056,6 +1251,10 @@ if (ratingEl.modal) {
       localStorage.setItem(RATING_LOCAL_LIST_KEY, JSON.stringify(saved.slice(-50)));
     } catch {}
 
+    if (selectedRatingStars <= 3 && payload.comment && typeof addLearnedNote === "function") {
+      addLearnedNote(payload.comment);
+    }
+    if (typeof loadRatingHighlights === "function") loadRatingHighlights();
     ratingEl.formView.classList.add("hidden");
     ratingEl.successView.classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
@@ -1372,3 +1571,131 @@ if (toolsEl.sheet) {
     }
   });
 }
+
+
+// =========================================================================
+// 13. التعلّم من الأخطاء + عرض التقييمات الإيجابية المحفوظة
+// =========================================================================
+const LEARNED_NOTES_KEY = "ai_teacher_learned_notes_v1";
+
+function readLearnedNotes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LEARNED_NOTES_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLearnedNotes(list) {
+  try { localStorage.setItem(LEARNED_NOTES_KEY, JSON.stringify(list.slice(0, 30))); } catch {}
+}
+
+function addLearnedNote(text) {
+  const clean = String(text || "").trim().slice(0, 300);
+  if (!clean) return;
+  const list = readLearnedNotes();
+  if (!list.includes(clean)) {
+    list.unshift(clean);
+    saveLearnedNotes(list);
+  }
+  renderLearnedNotes();
+}
+
+function getLearnedNotesPromptText() {
+  const list = readLearnedNotes();
+  if (!list.length) return "";
+  return "[ملاحظات تحسين وتصحيح أخطاء سابقة من المستخدم — التزم بها دائمًا]:\n- " + list.join("\n- ");
+}
+
+function renderLearnedNotes() {
+  const container = document.getElementById("learnedNotesList");
+  if (!container) return;
+  const list = readLearnedNotes();
+  if (!list.length) {
+    container.innerHTML = `<p class="text-[11px] text-zinc-500">لا توجد ملاحظات محفوظة بعد.</p>`;
+    return;
+  }
+  container.innerHTML = list.map((note, idx) => `
+    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200">
+      <span class="truncate">• ${escapeHtml(note)}</span>
+      <button type="button" data-del-learned="${idx}" class="text-zinc-500 hover:text-rose-400 shrink-0">×</button>
+    </div>
+  `).join("");
+  container.querySelectorAll("[data-del-learned]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const cur = readLearnedNotes();
+      cur.splice(Number(btn.dataset.delLearned), 1);
+      saveLearnedNotes(cur);
+      renderLearnedNotes();
+    });
+  });
+}
+
+async function loadRatingHighlights() {
+  const statsBar = document.getElementById("ratingStatsBar");
+  const avgText = document.getElementById("ratingAvgText");
+  const countText = document.getElementById("ratingCountText");
+  const box = document.getElementById("ratingHighlightsBox");
+  const listEl = document.getElementById("ratingHighlightsList");
+  if (!box || !listEl) return;
+
+  let count = 0;
+  let average = 0;
+  let highlights = [];
+
+  try {
+    const res = await fetch("/api/feedback/summary", { method: "GET" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.ok) {
+        count = Number(data.count || 0);
+        average = Number(data.average || 0);
+        highlights = Array.isArray(data.highlights) ? data.highlights : [];
+      }
+    }
+  } catch {}
+
+  if (!count) {
+    try {
+      const local = JSON.parse(localStorage.getItem(RATING_LOCAL_LIST_KEY) || "[]");
+      if (Array.isArray(local) && local.length) {
+        count = local.length;
+        average = Number((local.reduce((s, x) => s + Number(x.rating || 0), 0) / count).toFixed(1));
+        highlights = local.filter(x => Number(x.rating) >= 4 && x.comment && x.comment.trim()).slice(-5).reverse();
+      }
+    } catch {}
+  }
+
+  if (count > 0 && statsBar && avgText && countText) {
+    avgText.textContent = `⭐ ${average} / 5`;
+    countText.textContent = `${count} تقييم`;
+    statsBar.classList.remove("hidden");
+  } else if (statsBar) {
+    statsBar.classList.add("hidden");
+  }
+
+  if (highlights.length > 0) {
+    listEl.innerHTML = highlights.map(item => `
+      <div class="p-2 rounded-xl bg-zinc-900/90 border border-zinc-800/80 text-[11px] text-zinc-200 leading-relaxed">
+        <span class="text-amber-400 font-bold ml-1">${"★".repeat(Math.min(5, Math.max(4, Number(item.rating) || 5)))}</span>
+        <span>${escapeHtml(item.comment)}</span>
+      </div>
+    `).join("");
+    box.classList.remove("hidden");
+  } else {
+    box.classList.add("hidden");
+  }
+}
+
+document.getElementById("btnAddLearnedNote")?.addEventListener("click", () => {
+  const input = document.getElementById("learnedNoteInput");
+  if (!input) return;
+  addLearnedNote(input.value);
+  input.value = "";
+});
+document.getElementById("btnClearLearnedNotes")?.addEventListener("click", () => {
+  saveLearnedNotes([]);
+  renderLearnedNotes();
+});
+renderLearnedNotes();

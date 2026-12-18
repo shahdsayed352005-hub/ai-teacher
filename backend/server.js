@@ -35,7 +35,9 @@ const allowedPublicFiles = new Set([
   "index.html",
   "style.css",
   "app.js",
-  "manifest.json"
+  "manifest.json",
+  "robots.txt",
+  "sitemap.xml"
 ]);
 
 app.get("/", (_req, res) => {
@@ -175,7 +177,11 @@ app.get("/api/feedback/summary", (_req, res) => {
   const list = readFeedbackList();
   const count = list.length;
   const average = count ? Number((list.reduce((s, x) => s + Number(x.rating || 0), 0) / count).toFixed(2)) : 0;
-  res.json({ ok: true, count, average });
+  const highlights = list
+    .filter(x => Number(x.rating) >= 4 && typeof x.comment === "string" && x.comment.trim().length > 0)
+    .slice(-10)
+    .reverse();
+  res.json({ ok: true, count, average, highlights });
 });
 
 app.use((_req, res) => {

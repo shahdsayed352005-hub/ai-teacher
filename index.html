@@ -10,6 +10,20 @@
   <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#000000" />
+  <meta name="description" content="AI Teacher — معلّمك الذكي التفاعلي باللغة العربية: محادثة ذكية، تحليل وتعديل الصور، مكالمات صوت وفيديو مع الكاميرا، Canvas للمعاينة المباشرة، ودفاتر ملاحظات." />
+  <meta name="keywords" content="AI Teacher, معلم ذكي, ذكاء اصطناعي عربي, شات بوت تعليمي, تحليل الصور, تعلم البرمجة" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://ai-teacher-production-b462f58f.up.railway.app/" />
+  <meta property="og:title" content="AI Teacher — معلّمك الذكي التفاعلي" />
+  <meta property="og:description" content="مساعد ذكي مجاني باللغة العربية للشرح، البرمجة، تحليل وتعديل الصور، والمكالمات الصوتية والمرئية." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ai-teacher-production-b462f58f.up.railway.app/" />
+  <meta property="og:image" content="https://ai-teacher-production-b462f58f.up.railway.app/assets/icon-512.png" />
+  <meta property="og:locale" content="ar_EG" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="AI Teacher — معلّمك الذكي التفاعلي" />
+  <meta name="twitter:description" content="مساعد ذكي مجاني باللغة العربية للشرح، البرمجة، تحليل وتعديل الصور، والمكالمات الصوتية والمرئية." />
+
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,7 +31,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
-  <meta name="google-site-verification" content="_B994AbIK17Cy6ILyLXC6umu_RI83naoXd-I0BKAeec" />
 <body class="robot-bg-page text-zinc-100 min-h-screen flex flex-col">
 
   <!-- الرأس (Header) نظيف وبسيط -->
@@ -313,6 +326,23 @@
           >أنت مساعد ذكي ودود وعملي باسم AI Teacher. قدّم إجابات مباشرة ومنظمة بنقاط واضحة وأمثلة برمجية عند الحاجة، واذكر بصراحة إذا لم تكن متأكدًا من معلومة.</textarea>
         </div>
 
+        <!-- التعلّم من الأخطاء والملاحظات المحفوظة -->
+        <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+              <i data-lucide="brain" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>دروس التعلّم من الأخطاء</span>
+            </span>
+            <button id="btnClearLearnedNotes" type="button" class="text-[11px] text-rose-400 hover:underline">مسح الكل</button>
+          </div>
+          <p class="text-[11px] text-zinc-400 leading-relaxed">أي ملاحظة تكتبها هنا أو في تقييم (1–3 نجوم) يحفظها AI Teacher ليتجنب تكرار الخطأ معك:</p>
+          <div class="flex gap-1.5">
+            <input id="learnedNoteInput" type="text" placeholder="مثال: اشرح بالعربي المبسط فقط..." class="flex-1 min-w-0 text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400/60" />
+            <button id="btnAddLearnedNote" type="button" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold shrink-0">حفظ</button>
+          </div>
+          <div id="learnedNotesList" class="space-y-1.5 max-h-28 overflow-y-auto"></div>
+        </div>
+
         <!-- الاتصال (يُخفى المفتاح تلقائيًا عند الرفع على Render) -->
         <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
           <div class="flex items-center justify-between">
@@ -400,33 +430,61 @@
   </div>
 
   <!-- نافذة المكالمة الصوتية المباشرة -->
-  <div id="voiceCallModal" class="hidden fixed inset-0 bg-black/95 backdrop-blur-md z-50 flex flex-col items-center justify-between p-6">
-    <div class="w-full max-w-md flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span class="text-sm font-bold text-zinc-100">مكالمة مباشرة مع AI Teacher</span>
+  <div id="voiceCallModal" class="hidden fixed inset-0 bg-black/95 backdrop-blur-md z-50 flex flex-col items-center justify-between p-5 sm:p-6">
+    <div class="w-full max-w-md flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <span class="text-xs sm:text-sm font-bold text-zinc-100 truncate">مكالمة فيديو وصوت مع AI Teacher</span>
       </div>
-      <select id="callLangSelect" class="text-xs bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-lg px-2 py-1">
-        <option value="ar-EG" selected>العربية (مصر)</option>
-        <option value="ar-SA">العربية</option>
+      <select id="callLangSelect" class="text-xs bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-lg px-2 py-1 shrink-0">
+        <option value="ar-EG" selected>مصري</option>
+        <option value="ar-SA">سعودي / خليجي</option>
+        <option value="ar-LB">شامي</option>
+        <option value="ar-MA">مغاربي</option>
+        <option value="ar-001">فصحى</option>
         <option value="en-US">English</option>
+        <option value="fr-FR">Français</option>
       </select>
     </div>
 
-    <div class="flex flex-col items-center text-center gap-5 max-w-md w-full">
+    <div class="flex flex-col items-center text-center gap-4 max-w-md w-full">
+      <!-- معاينة الكاميرا الحية (تظهر عند تشغيل الكاميرا) -->
+      <div id="callVideoContainer" class="hidden relative w-full max-w-[320px] aspect-[4/3] rounded-3xl overflow-hidden border border-zinc-700 bg-zinc-900 shadow-2xl">
+        <video id="callVideoPreview" autoplay playsinline muted class="w-full h-full object-cover"></video>
+        <button
+          id="btnFlipCallCamera"
+          type="button"
+          title="تبديل الكاميرا"
+          aria-label="تبديل الكاميرا"
+          class="absolute top-2.5 left-2.5 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center border border-white/15 transition-colors"
+        >
+          <i data-lucide="switch-camera" class="w-4 h-4"></i>
+        </button>
+        <span class="absolute bottom-2.5 right-2.5 text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-emerald-300 border border-emerald-500/30 font-semibold">الكاميرا مفعّلة</span>
+      </div>
+
       <div id="callOrb" class="call-orb flex items-center justify-center">
         <i data-lucide="mic" class="w-12 h-12 text-white drop-shadow-md"></i>
       </div>
       <div>
-        <div id="callStatusLabel" class="text-lg font-extrabold spectrum-text">جاري الاستماع إليك...</div>
-        <p id="callTimer" class="text-xs font-mono text-zinc-400 mt-1">00:00</p>
+        <div id="callStatusLabel" class="text-base sm:text-lg font-extrabold spectrum-text">جاري الاستماع إليك...</div>
+        <p id="callTimer" class="text-xs font-mono text-zinc-400 mt-1">المتبقي 02:00</p>
       </div>
-      <div class="w-full min-h-[76px] p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 text-xs sm:text-sm text-zinc-200 leading-relaxed" id="callTranscript">
-        تحدّث الآن وسيسمعك AI Teacher ويرد عليك بصوته مباشرةً...
+      <div class="w-full min-h-[70px] max-h-[120px] overflow-y-auto p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 text-xs sm:text-sm text-zinc-200 leading-relaxed" id="callTranscript">
+        تحدّث الآن أو افتح الكاميرا ليشرح لك AI Teacher ما تراه بصوته مباشرةً...
       </div>
     </div>
 
-    <div class="flex items-center gap-4">
+    <div class="flex items-center gap-3.5">
+      <button
+        id="btnToggleCallCamera"
+        type="button"
+        title="تشغيل أو إغلاق الكاميرا"
+        aria-label="تبديل الكاميرا"
+        class="w-14 h-14 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 flex items-center justify-center transition-colors shadow-lg"
+      >
+        <i data-lucide="video-off" class="w-6 h-6"></i>
+      </button>
       <button
         id="btnToggleMute"
         type="button"
@@ -496,6 +554,14 @@
             لاحقًا
           </button>
         </div>
+      </div>
+      <div id="ratingStatsBar" class="hidden px-5 py-2.5 bg-zinc-900/70 border-t border-zinc-900 flex items-center justify-between text-xs text-zinc-300">
+        <span id="ratingAvgText" class="font-bold text-amber-400"></span>
+        <span id="ratingCountText" class="text-zinc-400"></span>
+      </div>
+      <div id="ratingHighlightsBox" class="hidden max-h-36 overflow-y-auto px-5 py-3 bg-zinc-950 border-t border-zinc-900 space-y-2">
+        <p class="text-[11px] font-bold text-emerald-400">أبرز التقييمات الإيجابية المحفوظة ⭐</p>
+        <div id="ratingHighlightsList" class="space-y-1.5"></div>
       </div>
       <div id="ratingSuccessView" class="hidden p-6 text-center space-y-3">
         <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
