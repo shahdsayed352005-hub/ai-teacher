@@ -152,7 +152,7 @@ function buildLlmPayload(systemPrompt, history, retrievedDocs) {
     systemInstruction: { parts: [{ text: effectiveSystemPrompt }] },
     contents: trimmedHistory.map(turn => ({ role: turn.role, parts: turn.parts })),
     generationConfig: {
-      maxOutputTokens: 1024
+      maxOutputTokens: 4096
     }
   };
 }
@@ -316,7 +316,7 @@ function escapeHtml(str) {
 function formatBotMarkdown(text) {
   let html = escapeHtml(text);
   html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
-    return `<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800" dir="ltr"><code>${code.trim()}</code></pre>`;
+    return `<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr" style="unicode-bidi:isolate;"><code class="block whitespace-pre" dir="ltr">${code.trim()}</code></pre>`;
   });
   html = html.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 font-mono text-xs">$1</code>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
@@ -441,7 +441,7 @@ function setPendingImage(name, mimeType, dataUrl) {
   el.attachmentBar.classList.remove("hidden");
 }
 
-el.btnAttachImage.addEventListener("click", () => el.imageFileInput.click());
+el.btnAttachImage.addEventListener("click", () => { if (typeof toggleToolsSheet === "function") toggleToolsSheet(); else el.imageFileInput.click(); });
 el.btnRemoveAttachment.addEventListener("click", clearPendingImage);
 el.imageFileInput.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
@@ -747,10 +747,10 @@ function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl =
 
   const isUser = sender === "user";
   const wrapper = document.createElement("div");
-  wrapper.className = `flex flex-col ${isUser ? "items-start" : "items-end"}`;
+  wrapper.className = `flex flex-col w-full min-w-0 ${isUser ? "items-start" : "items-end"}`;
 
   const row = document.createElement("div");
-  row.className = `flex items-start gap-2.5 max-w-[92%] ${isUser ? "flex-row" : "flex-row-reverse"}`;
+  row.className = `flex items-start gap-2.5 max-w-[92%] min-w-0 ${isUser ? "flex-row" : "flex-row-reverse"}`;
 
   const avatar = document.createElement("div");
   avatar.className = isUser
@@ -761,7 +761,7 @@ function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl =
   const bubble = document.createElement("div");
   bubble.className = isUser
     ? "bg-blue-600 text-white px-4 py-2.5 rounded-3xl rounded-tr-md text-sm leading-relaxed shadow-sm whitespace-pre-line"
-    : "bg-zinc-900/90 border border-zinc-800/80 text-zinc-100 px-4 py-3 rounded-3xl rounded-tl-md text-sm leading-relaxed shadow-sm whitespace-pre-line";
+    : "bg-zinc-900/90 border border-zinc-800/80 text-zinc-100 px-4 py-3 rounded-3xl rounded-tl-md text-sm leading-relaxed shadow-sm whitespace-pre-line min-w-0 max-w-full overflow-hidden break-words";
 
   if (imageDataUrl) {
     const imgEl = document.createElement("img");
@@ -851,8 +851,17 @@ async function handleSendMessage(text) {
     avatar.classList.add("spectrum-gradient");
     bubble.innerHTML = '<span class="spectrum-text font-bold">جاري التفكير بألوان الطيف...</span>';
 
+    let effectivePrompt = el.systemPromptInput.value;
+    if (typeof TOOL_MODE_PROMPTS !== "undefined" && activeToolMode && TOOL_MODE_PROMPTS[activeToolMode]) {
+      effectivePrompt += "\n\n" + TOOL_MODE_PROMPTS[activeToolMode];
+    }
+    let finalMessage = message;
+    if (pendingTextAttachment) {
+      finalMessage = `[مرفق: ${pendingTextAttachment.name}]\n${pendingTextAttachment.content}\n\n${message || "حلّل هذا المرفق ولخّص أهم ما فيه."}`;
+      clearPendingTextAttachment();
+    }
     const result = await callLanguageModel(
-      message, el.systemPromptInput.value, el.apiKeyInput.value,
+      finalMessage, effectivePrompt, el.apiKeyInput.value,
       el.useProxyToggle.checked, attached
     );
 
@@ -862,6 +871,10 @@ async function handleSendMessage(text) {
     el.spectrumInputShell.classList.remove("is-active");
     metaEl.textContent = result.sourceNote;
     el.btnSend.disabled = false;
+    if (typeof maybePromptForRating === "function") maybePromptForRating();
+    if (activeToolMode === "canvas" && result.reply && typeof openCanvasWithContent === "function") {
+      openCanvasWithContent(result.reply);
+    }
     el.btnSend.querySelector("span").textContent = "إرسال";
   }
 }
@@ -917,3 +930,445 @@ renderSavedChats();
 updateApiBadge();
 autoDetectSecureProxy();
 if (window.lucide) window.lucide.createIcons();
+
+
+// =========================================================================
+// 11. نظام تقييم البرنامج (تلقائي بعد 3 رسائل + زر في القائمة الجانبية)
+// =========================================================================
+const RATING_SUBMITTED_KEY = "ai_teacher_rating_submitted_v1";
+const RATING_LOCAL_LIST_KEY = "ai_teacher_ratings_local_v1";
+const RATING_TRIGGER_COUNT = 3;
+const RATING_LABELS = {
+  1: "يحتاج تحسين كبير",
+  2: "مقبول",
+  3: "جيد",
+  4: "جيد جدًا!",
+  5: "ممتاز جدًا! 🌟"
+};
+
+let ratingMessageCount = 0;
+let ratingDismissedThisSession = false;
+let selectedRatingStars = 0;
+
+const ratingEl = {
+  navOpenRating: document.getElementById("navOpenRating"),
+  modal: document.getElementById("ratingModal"),
+  btnClose: document.getElementById("btnCloseRatingModal"),
+  btnLater: document.getElementById("btnLaterRating"),
+  btnSubmit: document.getElementById("btnSubmitRating"),
+  btnDone: document.getElementById("btnDoneRating"),
+  formView: document.getElementById("ratingFormView"),
+  successView: document.getElementById("ratingSuccessView"),
+  hintLabel: document.getElementById("ratingHintLabel"),
+  commentInput: document.getElementById("ratingCommentInput"),
+  starBtns: Array.from(document.querySelectorAll(".rating-star-btn"))
+};
+
+function paintRatingStars(count) {
+  ratingEl.starBtns.forEach(btn => {
+    const n = Number(btn.dataset.star);
+    btn.classList.toggle("text-amber-400", n <= count);
+    btn.classList.toggle("text-zinc-600", n > count);
+  });
+}
+
+function openRatingModal() {
+  if (!ratingEl.modal) return;
+  ratingEl.formView.classList.remove("hidden");
+  ratingEl.successView.classList.add("hidden");
+  ratingEl.commentInput.value = "";
+  selectedRatingStars = 0;
+  paintRatingStars(0);
+  ratingEl.hintLabel.textContent = "اختر عدد النجوم";
+  ratingEl.btnSubmit.disabled = true;
+  ratingEl.modal.classList.remove("hidden");
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function closeRatingModal(markDismissed = false) {
+  if (!ratingEl.modal) return;
+  ratingEl.modal.classList.add("hidden");
+  if (markDismissed) ratingDismissedThisSession = true;
+}
+
+function maybePromptForRating() {
+  ratingMessageCount += 1;
+  if (ratingMessageCount < RATING_TRIGGER_COUNT) return;
+  if (ratingDismissedThisSession) return;
+  try {
+    if (localStorage.getItem(RATING_SUBMITTED_KEY) === "1") return;
+  } catch {}
+  ratingDismissedThisSession = true;
+  setTimeout(openRatingModal, 1200);
+}
+
+if (ratingEl.modal) {
+  ratingEl.navOpenRating?.addEventListener("click", () => {
+    if (typeof closeDrawer === "function") closeDrawer();
+    openRatingModal();
+  });
+  ratingEl.btnClose?.addEventListener("click", () => closeRatingModal(true));
+  ratingEl.btnLater?.addEventListener("click", () => closeRatingModal(true));
+  ratingEl.btnDone?.addEventListener("click", () => closeRatingModal(true));
+  ratingEl.modal.addEventListener("click", (e) => {
+    if (e.target === ratingEl.modal) closeRatingModal(true);
+  });
+
+  ratingEl.starBtns.forEach(btn => {
+    btn.addEventListener("mouseenter", () => {
+      const hoverVal = Number(btn.dataset.star);
+      paintRatingStars(hoverVal);
+      ratingEl.hintLabel.textContent = RATING_LABELS[hoverVal] || "";
+    });
+    btn.addEventListener("mouseleave", () => {
+      paintRatingStars(selectedRatingStars);
+      ratingEl.hintLabel.textContent = selectedRatingStars ? (RATING_LABELS[selectedRatingStars] || "") : "اختر عدد النجوم";
+    });
+    btn.addEventListener("click", () => {
+      selectedRatingStars = Number(btn.dataset.star);
+      paintRatingStars(selectedRatingStars);
+      ratingEl.hintLabel.textContent = RATING_LABELS[selectedRatingStars] || "";
+      ratingEl.btnSubmit.disabled = false;
+    });
+  });
+
+  ratingEl.btnSubmit?.addEventListener("click", async () => {
+    if (selectedRatingStars < 1 || selectedRatingStars > 5) return;
+    ratingEl.btnSubmit.disabled = true;
+    const payload = {
+      rating: selectedRatingStars,
+      comment: ratingEl.commentInput.value.trim().slice(0, 500),
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+    } catch {}
+
+    try {
+      localStorage.setItem(RATING_SUBMITTED_KEY, "1");
+      const saved = JSON.parse(localStorage.getItem(RATING_LOCAL_LIST_KEY) || "[]");
+      saved.push(payload);
+      localStorage.setItem(RATING_LOCAL_LIST_KEY, JSON.stringify(saved.slice(-50)));
+    } catch {}
+
+    ratingEl.formView.classList.add("hidden");
+    ratingEl.successView.classList.remove("hidden");
+    if (window.lucide) window.lucide.createIcons();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !ratingEl.modal.classList.contains("hidden")) {
+      closeRatingModal(true);
+    }
+  });
+}
+
+
+// =========================================================================
+// 12. قائمة المرفقات والأدوات + دفاتر الملاحظات + Canvas
+// =========================================================================
+const NOTEBOOKS_STORAGE_KEY = "ai_teacher_notebooks_v1";
+const TOOL_MODE_LABELS = {
+  music: "إنشاء الموسيقى",
+  canvas: "Canvas",
+  deep_research: "Deep Research",
+  guided_learning: "التعلّم الموجّه"
+};
+const TOOL_MODE_PROMPTS = {
+  music: "أنت في وضع إنشاء الموسيقى: ساعد المستخدم في كتابة كلمات أغنية مميزة مع تحديد الأسلوب الموسيقي والإيقاع وتتابع الكوردات ووصف تفصيلي للحن والتوزيع الموسيقي. وضّح بلطف عند الحاجة أنك تقدّم النص والتأليف الموسيقي وليس ملف صوتي MP3.",
+  canvas: "أنت في وضع Canvas: قدّم الناتج جاهزًا للعرض في لوحة مستقلة (كود HTML/CSS/JS كامل في كتلة كود واحدة عند طلب تصميم أو برنامج، أو مقال منسق، أو شرائح عرض واضحة ومنظمة بعناوين).",
+  deep_research: "أنت في وضع Deep Research: أعد تقريرًا بحثيًا عميقًا ومفصلًا ومنظمًا بعناوين واضحة: ملخص تنفيذي، المحاور الرئيسية بالتفصيل، مقارنات أو أمثلة عملية، وخلاصة وتوصيات.",
+  guided_learning: "أنت في وضع التعلّم الموجّه: علّم المستخدم خطوة بخطوة بطريقة تفاعلية، اشرح كل فكرة ببساطة ثم اسأله سؤالًا قصيرًا للتحقق من فهمه قبل الانتقال للخطوة التالية بدل إعطاء الحل النهائي دفعة واحدة."
+};
+
+let activeToolMode = null;
+let pendingTextAttachment = null;
+
+const toolsEl = {
+  sheet: document.getElementById("toolsSheet"),
+  backdrop: document.getElementById("toolsSheetBackdrop"),
+  activeToolBar: document.getElementById("activeToolBar"),
+  cameraInput: document.getElementById("cameraFileInput"),
+  generalFileInput: document.getElementById("generalFileInput"),
+  pickFiles: document.getElementById("toolPickFiles"),
+  pickCamera: document.getElementById("toolPickCamera"),
+  pickImages: document.getElementById("toolPickImages"),
+  listPickImages: document.getElementById("toolListPickImages"),
+  listPickCamera: document.getElementById("toolListPickCamera"),
+  openNotebooks: document.getElementById("toolOpenNotebooks"),
+  openDriveHint: document.getElementById("toolOpenDriveHint"),
+  modeBtns: Array.from(document.querySelectorAll(".tool-mode-btn")),
+  // Notebooks
+  nbModal: document.getElementById("notebooksModal"),
+  nbClose: document.getElementById("btnCloseNotebooksModal"),
+  nbTitle: document.getElementById("notebookTitleInput"),
+  nbBody: document.getElementById("notebookBodyInput"),
+  nbSave: document.getElementById("btnSaveNotebook"),
+  nbList: document.getElementById("notebooksList"),
+  // Canvas
+  cvModal: document.getElementById("canvasModal"),
+  cvClose: document.getElementById("btnCloseCanvasModal"),
+  cvEditor: document.getElementById("canvasContentEditor"),
+  cvPreview: document.getElementById("canvasPreviewFrame"),
+  cvTabCode: document.getElementById("btnCanvasTabCode"),
+  cvTabPreview: document.getElementById("btnCanvasTabPreview"),
+  cvCopy: document.getElementById("btnCanvasCopy"),
+  cvDownload: document.getElementById("btnCanvasDownload")
+};
+
+function closeToolsSheet() {
+  toolsEl.sheet?.classList.add("hidden");
+  toolsEl.backdrop?.classList.add("hidden");
+}
+
+function toggleToolsSheet() {
+  if (!toolsEl.sheet) return;
+  const willOpen = toolsEl.sheet.classList.contains("hidden");
+  toolsEl.sheet.classList.toggle("hidden", !willOpen);
+  toolsEl.backdrop?.classList.toggle("hidden", !willOpen);
+  if (willOpen && window.lucide) window.lucide.createIcons();
+}
+
+function renderActiveToolBar() {
+  if (!toolsEl.activeToolBar) return;
+  const chips = [];
+  if (activeToolMode && TOOL_MODE_LABELS[activeToolMode]) {
+    chips.push(
+      `<span class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-indigo-950/90 border border-indigo-700/60 text-indigo-200 font-semibold">` +
+      `<span>${escapeHtml(TOOL_MODE_LABELS[activeToolMode])}</span>` +
+      (activeToolMode === "canvas" ? `<button type="button" id="chipOpenCanvasNow" class="text-[11px] underline text-blue-300 mr-1">فتح</button>` : "") +
+      `<button type="button" id="chipClearToolMode" aria-label="إزالة الوضع" class="hover:text-white">×</button></span>`
+    );
+  }
+  if (pendingTextAttachment) {
+    chips.push(
+      `<span class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 font-medium">` +
+      `<span>📄 ${escapeHtml(pendingTextAttachment.name)}</span>` +
+      `<button type="button" id="chipClearTextAtt" aria-label="إزالة المرفق" class="hover:text-rose-400">×</button></span>`
+    );
+  }
+  toolsEl.activeToolBar.innerHTML = chips.join("");
+  toolsEl.activeToolBar.classList.toggle("hidden", chips.length === 0);
+  document.getElementById("chipClearToolMode")?.addEventListener("click", () => {
+    activeToolMode = null;
+    renderActiveToolBar();
+  });
+  document.getElementById("chipOpenCanvasNow")?.addEventListener("click", () => {
+    toolsEl.cvModal?.classList.remove("hidden");
+  });
+  document.getElementById("chipClearTextAtt")?.addEventListener("click", clearPendingTextAttachment);
+}
+
+function clearPendingTextAttachment() {
+  pendingTextAttachment = null;
+  if (toolsEl.generalFileInput) toolsEl.generalFileInput.value = "";
+  renderActiveToolBar();
+}
+
+function loadImageFileIntoAttachment(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || "");
+    const commaIdx = dataUrl.indexOf(",");
+    appState.pendingImage = {
+      name: file.name || "camera-photo.jpg",
+      mimeType: file.type || "image/jpeg",
+      base64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : "",
+      dataUrl
+    };
+    el.attachmentPreview.src = dataUrl;
+    el.attachmentName.textContent = appState.pendingImage.name;
+    el.attachmentBar.classList.remove("hidden");
+  };
+  reader.readAsDataURL(file);
+}
+
+function openCanvasWithContent(rawText) {
+  if (!toolsEl.cvModal || !toolsEl.cvEditor) return;
+  const htmlMatch = String(rawText || "").match(/```(?:html|htm)\s*([\s\S]*?)```/i);
+  const codeMatch = String(rawText || "").match(/```[\w-]*\s*([\s\S]*?)```/);
+  const content = htmlMatch ? htmlMatch[1].trim() : (codeMatch ? codeMatch[1].trim() : String(rawText || "").trim());
+  toolsEl.cvEditor.value = content;
+  if (htmlMatch && /<!doctype|<html|<body|<div|<h1/i.test(content)) {
+    setCanvasTab("preview");
+  } else {
+    setCanvasTab("code");
+  }
+  toolsEl.cvModal.classList.remove("hidden");
+}
+
+function setCanvasTab(tab) {
+  if (!toolsEl.cvEditor || !toolsEl.cvPreview) return;
+  const showPreview = tab === "preview";
+  toolsEl.cvEditor.classList.toggle("hidden", showPreview);
+  toolsEl.cvPreview.classList.toggle("hidden", !showPreview);
+  toolsEl.cvTabCode?.classList.toggle("bg-blue-600", !showPreview);
+  toolsEl.cvTabCode?.classList.toggle("text-white", !showPreview);
+  toolsEl.cvTabCode?.classList.toggle("bg-zinc-800", showPreview);
+  toolsEl.cvTabPreview?.classList.toggle("bg-blue-600", showPreview);
+  toolsEl.cvTabPreview?.classList.toggle("text-white", showPreview);
+  toolsEl.cvTabPreview?.classList.toggle("bg-zinc-800", !showPreview);
+  if (showPreview) {
+    const val = toolsEl.cvEditor.value;
+    const isHtml = /<!doctype|<html|<body|<div|<script|<style|<h[1-6]/i.test(val);
+    toolsEl.cvPreview.srcdoc = isHtml
+      ? val
+      : `<!doctype html><html dir="rtl" lang="ar"><body style="font-family:sans-serif;padding:24px;line-height:1.8;white-space:pre-wrap;background:#fff;color:#111;">${escapeHtml(val)}</body></html>`;
+  }
+}
+
+function readNotebooks() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(NOTEBOOKS_STORAGE_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveNotebooks(list) {
+  try { localStorage.setItem(NOTEBOOKS_STORAGE_KEY, JSON.stringify(list.slice(0, 50))); } catch {}
+}
+
+function renderNotebooks() {
+  if (!toolsEl.nbList) return;
+  const list = readNotebooks();
+  if (list.length === 0) {
+    toolsEl.nbList.innerHTML = `<p class="text-xs text-zinc-500 text-center py-4">لا توجد ملاحظات محفوظة بعد.</p>`;
+    return;
+  }
+  toolsEl.nbList.innerHTML = list.map((nb, idx) => `
+    <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-sm font-bold text-white truncate">${escapeHtml(nb.title)}</p>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-attach-nb="${idx}" class="text-[11px] px-2.5 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">إرفاق</button>
+          <button type="button" data-del-nb="${idx}" class="text-[11px] px-2 py-1 rounded-full bg-zinc-800 hover:bg-rose-900 text-zinc-300 hover:text-rose-200">حذف</button>
+        </div>
+      </div>
+      <p class="text-xs text-zinc-400 line-clamp-2 whitespace-pre-wrap">${escapeHtml(nb.body)}</p>
+    </div>
+  `).join("");
+  toolsEl.nbList.querySelectorAll("[data-attach-nb]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const nb = readNotebooks()[Number(btn.dataset.attachNb)];
+      if (!nb) return;
+      pendingTextAttachment = { name: `ملاحظة: ${nb.title}`, content: nb.body };
+      renderActiveToolBar();
+      toolsEl.nbModal?.classList.add("hidden");
+    });
+  });
+  toolsEl.nbList.querySelectorAll("[data-del-nb]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const cur = readNotebooks();
+      cur.splice(Number(btn.dataset.delNb), 1);
+      saveNotebooks(cur);
+      renderNotebooks();
+    });
+  });
+}
+
+if (toolsEl.sheet) {
+  toolsEl.backdrop?.addEventListener("click", closeToolsSheet);
+  toolsEl.pickFiles?.addEventListener("click", () => { closeToolsSheet(); toolsEl.generalFileInput?.click(); });
+  toolsEl.pickCamera?.addEventListener("click", () => { closeToolsSheet(); toolsEl.cameraInput?.click(); });
+  toolsEl.pickImages?.addEventListener("click", () => { closeToolsSheet(); el.imageFileInput?.click(); });
+  toolsEl.listPickImages?.addEventListener("click", () => { closeToolsSheet(); el.imageFileInput?.click(); });
+  toolsEl.listPickCamera?.addEventListener("click", () => { closeToolsSheet(); toolsEl.cameraInput?.click(); });
+  toolsEl.openNotebooks?.addEventListener("click", () => { closeToolsSheet(); renderNotebooks(); toolsEl.nbModal?.classList.remove("hidden"); });
+  toolsEl.openDriveHint?.addEventListener("click", () => {
+    closeToolsSheet();
+    createMessageBubble("bot", "لإرفاق ملف من **Google Drive** الآن، اضغط **الملفات** واختر **Google Drive** من مدير ملفات جهازك (الربط المباشر بحساب Drive يحتاج إعداد OAuth خاص من Google Cloud).", "تنبيه");
+  });
+
+  toolsEl.cameraInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) loadImageFileIntoAttachment(file);
+    toolsEl.cameraInput.value = "";
+  });
+
+  toolsEl.generalFileInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith("image/")) {
+      loadImageFileIntoAttachment(file);
+      toolsEl.generalFileInput.value = "";
+      return;
+    }
+    if (file.name.toLowerCase().endsWith(".pdf")) {
+      createMessageBubble("bot", "ملف **PDF** لا يُقرأ مباشرة داخل المتصفح حاليًا — يمكنك نسخ النص منه ولصقه هنا أو إرساله كلقطة شاشة لتحليله!", "ملاحظة");
+      toolsEl.generalFileInput.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingTextAttachment = { name: file.name, content: String(reader.result || "").slice(0, 12000) };
+      renderActiveToolBar();
+    };
+    reader.readAsText(file);
+  });
+
+  toolsEl.modeBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.toolMode;
+      activeToolMode = mode;
+      renderActiveToolBar();
+      closeToolsSheet();
+      if (mode === "canvas" && !el.userInput.value.trim()) {
+        toolsEl.cvModal?.classList.remove("hidden");
+      } else {
+        el.userInput.focus();
+      }
+    });
+  });
+
+  // Notebooks
+  toolsEl.nbClose?.addEventListener("click", () => toolsEl.nbModal?.classList.add("hidden"));
+  toolsEl.nbModal?.addEventListener("click", (e) => { if (e.target === toolsEl.nbModal) toolsEl.nbModal.classList.add("hidden"); });
+  toolsEl.nbSave?.addEventListener("click", () => {
+    const title = toolsEl.nbTitle.value.trim();
+    const body = toolsEl.nbBody.value.trim();
+    if (!title || !body) return;
+    const list = readNotebooks();
+    list.unshift({ title, body, createdAt: new Date().toISOString() });
+    saveNotebooks(list);
+    toolsEl.nbTitle.value = "";
+    toolsEl.nbBody.value = "";
+    renderNotebooks();
+  });
+
+  // Canvas
+  toolsEl.cvClose?.addEventListener("click", () => toolsEl.cvModal?.classList.add("hidden"));
+  toolsEl.cvModal?.addEventListener("click", (e) => { if (e.target === toolsEl.cvModal) toolsEl.cvModal.classList.add("hidden"); });
+  toolsEl.cvTabCode?.addEventListener("click", () => setCanvasTab("code"));
+  toolsEl.cvTabPreview?.addEventListener("click", () => setCanvasTab("preview"));
+  toolsEl.cvCopy?.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(toolsEl.cvEditor.value); } catch {}
+    toolsEl.cvCopy.textContent = "تم النسخ ✓";
+    setTimeout(() => { toolsEl.cvCopy.textContent = "نسخ"; }, 1400);
+  });
+  toolsEl.cvDownload?.addEventListener("click", () => {
+    const content = toolsEl.cvEditor.value;
+    const isHtml = /<!doctype|<html|<body|<div/i.test(content);
+    const blob = new Blob([content], { type: isHtml ? "text/html;charset=utf-8" : "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = isHtml ? "ai-teacher-canvas.html" : "ai-teacher-canvas.txt";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeToolsSheet();
+      toolsEl.nbModal?.classList.add("hidden");
+      toolsEl.cvModal?.classList.add("hidden");
+    }
+  });
+}

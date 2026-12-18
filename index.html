@@ -142,14 +142,19 @@
         </div>
 
         <input id="imageFileInput" type="file" accept="image/*" class="hidden" />
+        <input id="cameraFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+        <input id="generalFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.xml,.sql,.log,.pdf,image/*" class="hidden" />
+
+        <!-- شريط الأداة / الملف النصي النشط -->
+        <div id="activeToolBar" class="hidden flex flex-wrap items-center gap-2 mb-2 px-1"></div>
 
         <div id="spectrumInputShell" class="spectrum-input-shell">
           <form id="chatForm" class="bg-zinc-950 rounded-[1rem] p-1.5 flex items-center gap-1.5">
             <button
               id="btnAttachImage"
               type="button"
-              title="إرفاق صورة للتحليل أو التعديل"
-              aria-label="إرفاق صورة"
+              title="إرفاق ملفات أو فتح الأدوات"
+              aria-label="إرفاق وأدوات"
               class="w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900 flex items-center justify-center transition-colors shrink-0"
             >
               <i data-lucide="paperclip" class="w-5 h-5"></i>
@@ -225,6 +230,10 @@
         <button id="navOpenImages" type="button" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
           <i data-lucide="image" class="w-5 h-5 text-zinc-400"></i>
           <span>الصور</span>
+        </button>
+        <button id="navOpenRating" type="button" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
+          <i data-lucide="star" class="w-5 h-5 text-amber-400"></i>
+          <span>تقييم البرنامج</span>
         </button>
         <button id="navToggleRulesMode" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
           <span class="flex items-center gap-3.5">
@@ -435,6 +444,194 @@
       >
         <i data-lucide="phone-off" class="w-7 h-7"></i>
       </button>
+    </div>
+  </div>
+
+
+  <!-- نافذة تقييم البرنامج -->
+  <div id="ratingModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-900 flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="star" class="w-5 h-5 text-amber-400"></i>
+          <span>قيّم تجربتك مع AI Teacher</span>
+        </h3>
+        <button id="btnCloseRatingModal" type="button" aria-label="إغلاق" class="w-8 h-8 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="ratingFormView" class="p-5 space-y-4">
+        <p class="text-xs sm:text-sm text-zinc-300 text-center leading-relaxed">رأيك يهمنا جدًا عشان نطوّر البرنامج للأفضل! كم نجمة تدي لـ AI Teacher؟</p>
+        <div id="ratingStarsContainer" class="flex items-center justify-center gap-2" dir="ltr">
+          <button type="button" data-star="1" aria-label="نجمة واحدة" class="rating-star-btn p-1.5 rounded-xl text-zinc-600 hover:text-amber-400 transition-transform hover:scale-110">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+          <button type="button" data-star="2" aria-label="نجمتان" class="rating-star-btn p-1.5 rounded-xl text-zinc-600 hover:text-amber-400 transition-transform hover:scale-110">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+          <button type="button" data-star="3" aria-label="3 نجوم" class="rating-star-btn p-1.5 rounded-xl text-zinc-600 hover:text-amber-400 transition-transform hover:scale-110">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+          <button type="button" data-star="4" aria-label="4 نجوم" class="rating-star-btn p-1.5 rounded-xl text-zinc-600 hover:text-amber-400 transition-transform hover:scale-110">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+          <button type="button" data-star="5" aria-label="5 نجوم" class="rating-star-btn p-1.5 rounded-xl text-zinc-600 hover:text-amber-400 transition-transform hover:scale-110">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+        </div>
+        <p id="ratingHintLabel" class="text-xs font-semibold text-amber-400 text-center min-h-[1rem]">اختر عدد النجوم</p>
+        <textarea
+          id="ratingCommentInput"
+          rows="2"
+          maxlength="500"
+          placeholder="اكتب ملاحظتك أو اقتراحك (اختياري)..."
+          class="w-full text-xs sm:text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl p-3 focus:outline-none focus:ring-2 focus:ring-amber-400/70 leading-relaxed placeholder:text-zinc-500"
+        ></textarea>
+        <div class="flex items-center gap-2 pt-1">
+          <button id="btnSubmitRating" type="button" disabled class="flex-1 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors">
+            إرسال التقييم
+          </button>
+          <button id="btnLaterRating" type="button" class="px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-sm font-medium transition-colors">
+            لاحقًا
+          </button>
+        </div>
+      </div>
+      <div id="ratingSuccessView" class="hidden p-6 text-center space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <i data-lucide="check" class="w-6 h-6"></i>
+        </div>
+        <h4 class="text-base font-bold text-white">شكرًا جدًا لتقييمك! 💙</h4>
+        <p class="text-xs text-zinc-400 leading-relaxed">رأيك وصلنا وهيساعدنا نحسّن AI Teacher باستمرار.</p>
+        <button id="btnDoneRating" type="button" class="mt-2 px-6 py-2 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-medium transition-colors">
+          إغلاق
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- قائمة المرفقات والأدوات (على غرار الصور المرفقة) -->
+  <div id="toolsSheetBackdrop" class="hidden fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40"></div>
+  <div id="toolsSheet" class="hidden fixed bottom-0 left-0 right-0 sm:bottom-20 sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-3xl shadow-2xl z-50 max-h-[82vh] overflow-y-auto p-4 space-y-4">
+    <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden"></div>
+
+    <!-- شبكة المصادر والمرفقات -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <button id="toolPickFiles" type="button" class="flex flex-col items-center justify-center gap-2 py-4 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-100 transition-colors">
+        <i data-lucide="paperclip" class="w-5 h-5 text-zinc-200"></i>
+        <span class="text-sm font-medium">الملفات</span>
+      </button>
+      <button id="toolPickCamera" type="button" class="flex flex-col items-center justify-center gap-2 py-4 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-100 transition-colors">
+        <i data-lucide="camera" class="w-5 h-5 text-zinc-200"></i>
+        <span class="text-sm font-medium">الكاميرا</span>
+      </button>
+      <button id="toolPickImages" type="button" class="flex flex-col items-center justify-center gap-2 py-4 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-100 transition-colors">
+        <i data-lucide="image" class="w-5 h-5 text-zinc-200"></i>
+        <span class="text-sm font-medium">الصور</span>
+      </button>
+      <button id="toolOpenNotebooks" type="button" class="flex flex-col items-center justify-center gap-2 py-4 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-100 transition-colors">
+        <i data-lucide="notebook-pen" class="w-5 h-5 text-zinc-200"></i>
+        <span class="text-sm font-medium">دفاتر الملاحظات</span>
+      </button>
+    </div>
+    <button id="toolOpenDriveHint" type="button" class="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 transition-colors text-sm font-medium">
+      <i data-lucide="hard-drive" class="w-4 h-4 text-zinc-300"></i>
+      <span>Google Drive</span>
+    </button>
+
+    <div class="border-t border-zinc-900 pt-2 space-y-1">
+      <button type="button" data-tool-mode="music" class="tool-mode-btn w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="music" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">إنشاء الموسيقى</p>
+          <p class="text-xs text-zinc-400">كتابة كلمات وألحان وكوردات ومقاطع صوتية</p>
+        </div>
+      </button>
+      <button type="button" data-tool-mode="canvas" class="tool-mode-btn w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="layout-panel-left" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">Canvas</p>
+          <p class="text-xs text-zinc-400">الترميز أو الكتابة أو إنشاء الشرائح بمعاينة مباشرة</p>
+        </div>
+      </button>
+      <button type="button" data-tool-mode="deep_research" class="tool-mode-btn w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="atom" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">Deep Research</p>
+          <p class="text-xs text-zinc-400">احصل على تقارير مفصّلة ومنظمة</p>
+        </div>
+      </button>
+      <button type="button" data-tool-mode="guided_learning" class="tool-mode-btn w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="book-open-check" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">التعلّم الموجّه</p>
+          <p class="text-xs text-zinc-400">يمكنك الحصول على مساعدة تفصيلية خطوة بخطوة</p>
+        </div>
+      </button>
+      <button id="toolListPickImages" type="button" class="w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="image" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">الصور</p>
+          <p class="text-xs text-zinc-400">رفع صورة من المعرض لتحليلها أو تعديلها</p>
+        </div>
+      </button>
+      <button id="toolListPickCamera" type="button" class="w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="camera" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">الكاميرا</p>
+          <p class="text-xs text-zinc-400">التقاط صورة مباشرة بالكاميرا وتحليلها</p>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- نافذة دفاتر الملاحظات -->
+  <div id="notebooksModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-5 py-4 border-b border-zinc-900 flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="notebook-pen" class="w-5 h-5 text-indigo-400"></i>
+          <span>دفاتر الملاحظات</span>
+        </h3>
+        <button id="btnCloseNotebooksModal" type="button" aria-label="إغلاق" class="w-8 h-8 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="space-y-2.5 p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800">
+          <input id="notebookTitleInput" type="text" placeholder="عنوان الملاحظة..." class="w-full text-sm bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <textarea id="notebookBodyInput" rows="3" placeholder="اكتب ملاحظاتك هنا لحفظها أو إرفاقها بالمحادثة..." class="w-full text-xs sm:text-sm bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"></textarea>
+          <button id="btnSaveNotebook" type="button" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition-colors">
+            حفظ في الدفتر
+          </button>
+        </div>
+        <div id="notebooksList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة Canvas للمعاينة المباشرة للكود والكتابة والشرائح -->
+  <div id="canvasModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-5">
+    <div class="w-full max-w-4xl h-[90vh] bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-5 py-3.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between gap-2">
+        <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="layout-panel-left" class="w-5 h-5 text-blue-400"></i>
+          <span>Canvas</span>
+        </h3>
+        <div class="flex items-center gap-1.5">
+          <button id="btnCanvasTabCode" type="button" class="text-xs px-3 py-1.5 rounded-full bg-blue-600 text-white font-semibold">المحتوى</button>
+          <button id="btnCanvasTabPreview" type="button" class="text-xs px-3 py-1.5 rounded-full bg-zinc-800 text-zinc-300 hover:text-white font-semibold">معاينة</button>
+          <button id="btnCanvasCopy" type="button" class="text-xs px-3 py-1.5 rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700 font-medium">نسخ</button>
+          <button id="btnCanvasDownload" type="button" class="text-xs px-3 py-1.5 rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700 font-medium">تنزيل</button>
+          <button id="btnCloseCanvasModal" type="button" aria-label="إغلاق" class="w-8 h-8 rounded-full hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 min-h-0 relative">
+        <textarea id="canvasContentEditor" class="w-full h-full bg-zinc-950 text-zinc-100 font-mono text-xs sm:text-sm p-4 focus:outline-none resize-none leading-relaxed" dir="auto" placeholder="اكتب الكود أو النص أو الشرائح هنا، أو اطلب من AI Teacher إنشاءها وسيتم عرضها تلقائيًا!"></textarea>
+        <iframe id="canvasPreviewFrame" sandbox="allow-scripts" class="hidden w-full h-full bg-white border-0"></iframe>
+      </div>
     </div>
   </div>
 

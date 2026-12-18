@@ -134,6 +134,50 @@ app.post("/api/chat", checkRateLimit, async (req, res) => {
   }
 });
 
+
+// تخزين تقييمات المستخدمين وعرض الملخص
+const feedbackFile = path.join(__dirname, "feedback.json");
+
+function readFeedbackList() {
+  try {
+    if (!fs.existsSync(feedbackFile)) return [];
+    const parsed = JSON.parse(fs.readFileSync(feedbackFile, "utf-8"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+app.post("/api/feedback", checkRateLimit, (req, res) => {
+  const { rating, comment } = req.body || {};
+  const stars = Number(rating);
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+    return res.status(400).json({ error: "التقييم يجب أن يكون بين 1 و5." });
+  }
+  const cleanComment = typeof comment === "string" ? comment.trim().slice(0, 500) : "";
+  const entry = {
+    rating: stars,
+    comment: cleanComment,
+    createdAt: new Date().toISOString()
+  };
+
+  const list = readFeedbackList();
+  list.push(entry);
+  try {
+    fs.writeFileSync(feedbackFile, JSON.stringify(list.slice(-1000), null, 2), "utf-8");
+  } catch {}
+
+  console.log(`[AI Teacher Rating] ${stars}/5${cleanComment ? ` | "${cleanComment}"` : ""}`);
+  res.json({ ok: true });
+});
+
+app.get("/api/feedback/summary", (_req, res) => {
+  const list = readFeedbackList();
+  const count = list.length;
+  const average = count ? Number((list.reduce((s, x) => s + Number(x.rating || 0), 0) / count).toFixed(2)) : 0;
+  res.json({ ok: true, count, average });
+});
+
 app.use((_req, res) => {
   res.status(404).json({ error: "Not Found" });
 });

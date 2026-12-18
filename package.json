@@ -1,7 +1,14 @@
 {
-  "name": "ai-teacher",
-  "private": true,
+  "name": "ai-teacher-app",
+  "version": "1.0.0",
   "type": "module",
-  "scripts": { "start": "node backend/server.js" },
-  "dependencies": { "express": "^4.21.0" }
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node backend/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
 }
