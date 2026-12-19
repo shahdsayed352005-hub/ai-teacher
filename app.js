@@ -1300,7 +1300,6 @@ const toolsEl = {
   listPickImages: document.getElementById("toolListPickImages"),
   listPickCamera: document.getElementById("toolListPickCamera"),
   openNotebooks: document.getElementById("toolOpenNotebooks"),
-  openDriveHint: document.getElementById("toolOpenDriveHint"),
   modeBtns: Array.from(document.querySelectorAll(".tool-mode-btn")),
   // Notebooks
   nbModal: document.getElementById("notebooksModal"),
@@ -1481,10 +1480,6 @@ if (toolsEl.sheet) {
   toolsEl.listPickImages?.addEventListener("click", () => { closeToolsSheet(); el.imageFileInput?.click(); });
   toolsEl.listPickCamera?.addEventListener("click", () => { closeToolsSheet(); toolsEl.cameraInput?.click(); });
   toolsEl.openNotebooks?.addEventListener("click", () => { closeToolsSheet(); renderNotebooks(); toolsEl.nbModal?.classList.remove("hidden"); });
-  toolsEl.openDriveHint?.addEventListener("click", () => {
-    closeToolsSheet();
-    createMessageBubble("bot", "لإرفاق ملف من **Google Drive** الآن، اضغط **الملفات** واختر **Google Drive** من مدير ملفات جهازك (الربط المباشر بحساب Drive يحتاج إعداد OAuth خاص من Google Cloud).", "تنبيه");
-  });
 
   toolsEl.cameraInput?.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
