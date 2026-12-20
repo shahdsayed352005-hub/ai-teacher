@@ -84,6 +84,17 @@
         >
           <i data-lucide="square-pen" class="w-4 h-4"></i>
         </button>
+        <button
+          id="btnHeaderAccount"
+          type="button"
+          title="حسابي والصورة الشخصية"
+          aria-label="حسابي"
+          class="w-9 h-9 rounded-full bg-zinc-900 hover:ring-2 hover:ring-blue-500/70 border border-zinc-700 text-blue-300 flex items-center justify-center overflow-hidden transition-all shrink-0 mr-1"
+        >
+          <span id="headerAccountAvatar" class="w-full h-full flex items-center justify-center text-xs font-bold">
+            <i data-lucide="user" class="w-4 h-4 text-zinc-300"></i>
+          </span>
+        </button>
       </div>
     </div>
   </header>
@@ -710,7 +721,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
 
   <!-- نافذة ربط الحساب والبريد الإلكتروني -->
   <div id="accountModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -761,5 +771,6 @@
     </div>
   </div>
 
+  <script src="app.js"></script>
 </body>
 </html>

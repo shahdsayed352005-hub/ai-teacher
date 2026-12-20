@@ -107,3 +107,45 @@ pre,
 ::-webkit-scrollbar-thumb:hover {
   background: #52525b;
 }
+
+/* تثبيت شكل صورة البروفايل الدائرية ومنع انضغاطها */
+#accountAvatarPreview,
+#headerAccountAvatar,
+#navAccountAvatar,
+#heroAccountAvatar {
+  border-radius: 9999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#accountAvatarPreview {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+#accountAvatarPreview img,
+#headerAccountAvatar img,
+#navAccountAvatar img,
+#heroAccountAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 9999px;
+}
+
+/* منع تحوّل حقول الإدخال للون الأبيض عند الملء التلقائي في المتصفح */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #18181b inset !important;
+  -webkit-text-fill-color: #f4f4f5 !important;
+  caret-color: #f4f4f5 !important;
+  transition: background-color 9999s ease-in-out 0s;
+}

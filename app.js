@@ -1756,8 +1756,9 @@ document.getElementById("btnClearChat")?.addEventListener("click", () => {
 });
 
 
-// ===== ربط البريد الإلكتروني والترحيب الشخصي باسم المستخدم =====
+// ===== ربط البريد الإلكتروني والترحيب الشخصي وصورة البروفايل =====
 const USER_PROFILE_KEY = "ai_teacher_user_profile_v1";
+let pendingAvatarDataUrl = undefined;
 
 function getUserProfile() {
   try {
@@ -1765,7 +1766,11 @@ function getUserProfile() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (data && typeof data.name === "string" && data.name.trim()) {
-      return { name: data.name.trim(), email: (data.email || "").trim() };
+      return {
+        name: data.name.trim(),
+        email: (data.email || "").trim(),
+        avatar: typeof data.avatar === "string" ? data.avatar : ""
+      };
     }
   } catch {}
   return null;
@@ -1774,7 +1779,12 @@ function getUserProfile() {
 function saveUserProfile(profile) {
   try {
     if (profile && profile.name) {
-      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+      const payload = {
+        name: profile.name.trim(),
+        email: (profile.email || "").trim()
+      };
+      if (profile.avatar) payload.avatar = profile.avatar;
+      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(payload));
     } else {
       localStorage.removeItem(USER_PROFILE_KEY);
     }
@@ -1818,6 +1828,33 @@ function pickNonRepeatingIndex(storageKey, len) {
   return idx;
 }
 
+function renderAvatarInto(el, profile, sizeClass = "text-xs") {
+  if (!el) return;
+  if (profile?.avatar && profile.avatar.startsWith("data:image/")) {
+    el.innerHTML = `<img src="${profile.avatar}" alt="${escapeHtml(profile.name || "")}" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:9999px;" />`;
+  } else if (profile?.name && profile.name.trim()) {
+    const initial = profile.name.trim().charAt(0).toUpperCase();
+    el.innerHTML = `<span class="${sizeClass} font-bold text-blue-200 leading-none select-none">${escapeHtml(initial)}</span>`;
+  } else {
+    el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:55%;height:55%;" class="text-zinc-300"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+  }
+}
+
+function updateAllAccountAvatars() {
+  const profile = getUserProfile();
+  renderAvatarInto(document.getElementById("headerAccountAvatar"), profile, "text-sm");
+  renderAvatarInto(document.getElementById("navAccountAvatar"), profile, "text-xs");
+  renderAvatarInto(document.getElementById("heroAccountAvatar"), profile, "text-[9px]");
+  const preview = document.getElementById("accountAvatarPreview");
+  const removeBtn = document.getElementById("btnRemoveAvatar");
+  const tempProfile = {
+    name: (document.getElementById("accountNameInput")?.value || profile?.name || "").trim(),
+    avatar: pendingAvatarDataUrl !== undefined ? pendingAvatarDataUrl : (profile?.avatar || "")
+  };
+  if (preview) renderAvatarInto(preview, tempProfile, "text-lg");
+  if (removeBtn) removeBtn.classList.toggle("hidden", !tempProfile.avatar);
+}
+
 function applyUserGreeting() {
   const profile = getUserProfile();
   const titleEl = document.getElementById("welcomeHeroTitle");
@@ -1841,9 +1878,11 @@ function applyUserGreeting() {
     if (navBadge) navBadge.classList.add("hidden");
     if (logoutBtn) logoutBtn.classList.add("hidden");
   }
+  updateAllAccountAvatars();
 }
 
 function openAccountModal() {
+  pendingAvatarDataUrl = undefined;
   const modal = document.getElementById("accountModal");
   const nameIn = document.getElementById("accountNameInput");
   const emailIn = document.getElementById("accountEmailInput");
@@ -1854,12 +1893,46 @@ function openAccountModal() {
   if (statusEl) { statusEl.textContent = ""; statusEl.classList.add("hidden"); }
   if (typeof closeDrawer === "function") closeDrawer();
   modal?.classList.remove("hidden");
+  if (window.lucide && typeof window.lucide.createIcons === "function") {
+    window.lucide.createIcons();
+  }
+  updateAllAccountAvatars();
 }
 
 function closeAccountModal() {
   document.getElementById("accountModal")?.classList.add("hidden");
 }
 
+function compressAvatarFile(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const size = 160;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        } catch {
+          resolve("");
+        }
+      };
+      img.onerror = () => resolve("");
+      img.src = reader.result;
+    };
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById("btnHeaderAccount")?.addEventListener("click", openAccountModal);
 document.getElementById("navOpenAccount")?.addEventListener("click", openAccountModal);
 document.getElementById("btnHeroLinkAccount")?.addEventListener("click", openAccountModal);
 document.getElementById("btnCloseAccountModal")?.addEventListener("click", closeAccountModal);
@@ -1867,22 +1940,45 @@ document.getElementById("accountModal")?.addEventListener("click", (e) => {
   if (e.target.id === "accountModal") closeAccountModal();
 });
 
+document.getElementById("accountAvatarInput")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const compressed = await compressAvatarFile(file);
+  if (compressed) {
+    pendingAvatarDataUrl = compressed;
+    updateAllAccountAvatars();
+  }
+});
+
+document.getElementById("btnRemoveAvatar")?.addEventListener("click", () => {
+  pendingAvatarDataUrl = "";
+  const input = document.getElementById("accountAvatarInput");
+  if (input) input.value = "";
+  updateAllAccountAvatars();
+});
+
+document.getElementById("accountNameInput")?.addEventListener("input", updateAllAccountAvatars);
+
 document.getElementById("accountForm")?.addEventListener("submit", (e) => {
   e.preventDefault();
   const name = (document.getElementById("accountNameInput")?.value || "").trim().slice(0, 40);
   const email = (document.getElementById("accountEmailInput")?.value || "").trim().slice(0, 120);
   const statusEl = document.getElementById("accountStatusMsg");
   if (!name || !email || !email.includes("@")) return;
-  saveUserProfile({ name, email });
+  const existing = getUserProfile();
+  const avatar = pendingAvatarDataUrl !== undefined ? pendingAvatarDataUrl : (existing?.avatar || "");
+  saveUserProfile({ name, email, avatar });
+  pendingAvatarDataUrl = undefined;
   applyUserGreeting();
   if (statusEl) {
-    statusEl.textContent = `تم ربط حسابك يا ${name} بنجاح!`;
+    statusEl.textContent = `تم حفظ حسابك وصورتك يا ${name} بنجاح!`;
     statusEl.classList.remove("hidden");
   }
-  setTimeout(closeAccountModal, 900);
+  setTimeout(closeAccountModal, 800);
 });
 
 document.getElementById("btnLogoutAccount")?.addEventListener("click", () => {
+  pendingAvatarDataUrl = undefined;
   saveUserProfile(null);
   applyUserGreeting();
   closeAccountModal();
@@ -1896,113 +1992,3 @@ document.getElementById("btnDrawerNewChat")?.addEventListener("click", () => {
 });
 
 applyUserGreeting();
-
-
-// ===== صورة البروفايل الاختيارية أو أول حرف من الاسم =====
-let pendingAvatarDataUrl = undefined;
-
-function renderAvatarInto(el, profile, sizeClass = "text-xs") {
-  if (!el) return;
-  if (profile?.avatar) {
-    el.innerHTML = `<img src="${profile.avatar}" alt="${escapeHtml(profile.name || '')}" class="w-full h-full object-cover" />`;
-  } else if (profile?.name) {
-    const initial = profile.name.trim().charAt(0).toUpperCase();
-    el.innerHTML = `<span class="${sizeClass} font-bold text-blue-200">${escapeHtml(initial)}</span>`;
-  } else {
-    el.innerHTML = `<span class="${sizeClass} text-blue-400">&#9679;</span>`;
-  }
-}
-
-function updateAllAccountAvatars() {
-  const profile = getUserProfile();
-  if (profile) {
-    try {
-      const full = JSON.parse(localStorage.getItem(USER_PROFILE_KEY) || "{}");
-      profile.avatar = full.avatar || "";
-    } catch {}
-  }
-  renderAvatarInto(document.getElementById("navAccountAvatar"), profile, "text-xs");
-  renderAvatarInto(document.getElementById("heroAccountAvatar"), profile, "text-[9px]");
-  const preview = document.getElementById("accountAvatarPreview");
-  const removeBtn = document.getElementById("btnRemoveAvatar");
-  const tempProfile = {
-    name: (document.getElementById("accountNameInput")?.value || profile?.name || "").trim(),
-    avatar: pendingAvatarDataUrl !== undefined ? pendingAvatarDataUrl : (profile?.avatar || "")
-  };
-  if (preview) renderAvatarInto(preview, tempProfile, "text-lg");
-  if (removeBtn) removeBtn.classList.toggle("hidden", !tempProfile.avatar);
-}
-
-function compressAvatarFile(file) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 128;
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL("image/jpeg", 0.8));
-      };
-      img.onerror = () => resolve("");
-      img.src = reader.result;
-    };
-    reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
-  });
-}
-
-document.getElementById("accountAvatarInput")?.addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  pendingAvatarDataUrl = await compressAvatarFile(file);
-  updateAllAccountAvatars();
-});
-
-document.getElementById("btnRemoveAvatar")?.addEventListener("click", () => {
-  pendingAvatarDataUrl = "";
-  const input = document.getElementById("accountAvatarInput");
-  if (input) input.value = "";
-  updateAllAccountAvatars();
-});
-
-document.getElementById("accountNameInput")?.addEventListener("input", () => {
-  updateAllAccountAvatars();
-});
-
-const _origApplyGreeting = applyUserGreeting;
-applyUserGreeting = function() {
-  _origApplyGreeting();
-  updateAllAccountAvatars();
-};
-
-const _origOpenAccount = openAccountModal;
-openAccountModal = function() {
-  pendingAvatarDataUrl = undefined;
-  _origOpenAccount();
-  updateAllAccountAvatars();
-};
-
-document.getElementById("accountForm")?.addEventListener("submit", () => {
-  setTimeout(() => {
-    if (pendingAvatarDataUrl === undefined) return;
-    try {
-      const cur = JSON.parse(localStorage.getItem(USER_PROFILE_KEY) || "{}");
-      if (cur && cur.name) {
-        if (pendingAvatarDataUrl) cur.avatar = pendingAvatarDataUrl;
-        else delete cur.avatar;
-        localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(cur));
-      }
-    } catch {}
-    pendingAvatarDataUrl = undefined;
-    updateAllAccountAvatars();
-  }, 50);
-});
-
-updateAllAccountAvatars();
