@@ -1,3 +1,41 @@
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQ = 20;
+const rateBuckets = new Map();
+
+function getClientIp(req) {
+  const xff = req.headers?.["x-forwarded-for"];
+  if (typeof xff === "string" && xff.length > 0) {
+    return xff.split(",")[0].trim();
+  }
+  return req.socket?.remoteAddress || "unknown";
+}
+
+function isRateLimited(req) {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const entry = rateBuckets.get(ip);
+  if (!entry || now - entry.start > RATE_WINDOW_MS) {
+    if (rateBuckets.size > 500) rateBuckets.clear();
+    rateBuckets.set(ip, { count: 1, start: now });
+    return false;
+  }
+  if (entry.count >= RATE_MAX_REQ) return true;
+  entry.count += 1;
+  return false;
+}
+
+function isAllowedOrigin(req) {
+  const origin = req.headers?.origin || "";
+  if (!origin) return true; // same-origin navigation or server health checks
+  const host = req.headers?.host || "";
+  try {
+    const parsed = new URL(origin);
+    return parsed.host === host || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
 async function postWithRetry(endpoint, bodyObj, maxRetries = 2) {
   let lastRes = null;
   let lastData = null;
@@ -30,6 +68,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method Not Allowed" });
   }
 
+  if (!isAllowedOrigin(req)) {
+    return res.status(403).json({ error: "Forbidden Origin" });
+  }
+
+  if (isRateLimited(req)) {
+    return res.status(429).json({
+      error: "تجاوزت الحد المسموح للطلبات مؤقتًا (20 طلبًا/دقيقة). يرجى الانتظار قليلًا والمحاولة مجددًا."
+    });
+  }
+
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
   if (!GEMINI_API_KEY) {
     return res.status(500).json({
@@ -39,6 +87,9 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === "string") {
+    if (body.length > 12 * 1024 * 1024) {
+      return res.status(413).json({ error: "حجم الطلب أكبر من الحد المسموح." });
+    }
     try {
       body = JSON.parse(body);
     } catch {
@@ -57,7 +108,10 @@ export default async function handler(req, res) {
     sanitizedBody.systemInstruction = sysInstr;
   }
   if (generationConfig && typeof generationConfig === "object") {
-    sanitizedBody.generationConfig = generationConfig;
+    sanitizedBody.generationConfig = {
+      ...generationConfig,
+      maxOutputTokens: Math.min(Number(generationConfig.maxOutputTokens) || 2048, 4096)
+    };
   }
 
   try {

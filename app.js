@@ -1694,3 +1694,205 @@ document.getElementById("btnClearLearnedNotes")?.addEventListener("click", () =>
   renderLearnedNotes();
 });
 renderLearnedNotes();
+
+
+// ===== أسئلة مقترحة متجددة في واجهة البداية عند كل فتح =====
+const WELCOME_PROMPT_POOL = [
+  "اكتب لي مثال كود بايثون بسيط ومشروح",
+  "اشرح لي الذكاء الاصطناعي ببساطة",
+  "ساعدني أنظم جدول مذاكرة لأسبوع الامتحانات",
+  "علّمني 5 جمل إنجليزية مهمة للحياة اليومية",
+  "اشرح لي قاعدة في الرياضيات بخطوات سهلة",
+  "اكتب لي خطة لتعلّم البرمجة من الصفر",
+  "لخّص لي أهمية القراءة وكيف أبدأ عادة يومية",
+  "ساعدني في كتابة رسالة رسمية قصيرة ومنسقة",
+  "اشرح لي الفرق بين HTML و CSS و JavaScript",
+  "اقترح لي أفكار مشاريع بسيطة للمبتدئين",
+  "علّمني طريقة سهلة لحفظ المعلومات بسرعة",
+  "اشرح لي كيف يعمل الإنترنت في 5 سطور",
+  "اكتب لي صفحة ويب ترحيبية بسيطة بـ HTML و CSS",
+  "ساعدني أستعد لمقابلة عمل بأهم 5 أسئلة",
+  "اشرح لي مفهوم البرمجة الكائنية بمثال من الواقع",
+  "ترجم لي فكرة مشروعي للإنجليزية بأسلوب احترافي",
+  "اقترح لي طرق عملية لتحسين التركيز أثناء المذاكرة",
+  "علّمني كيف أبدأ في تعلم اللغة الفرنسية بسهولة",
+  "اشرح لي كيف أحمي حساباتي على الإنترنت من الاختراق",
+  "اكتب لي قصة قصيرة مشوقة ومناسبة للشباب"
+];
+
+function randomizeWelcomePrompts() {
+  const buttons = Array.from(document.querySelectorAll(".quick-prompt"));
+  if (!buttons.length) return;
+
+  const pool = [...WELCOME_PROMPT_POOL];
+  let lastFirst = "";
+  try { lastFirst = localStorage.getItem("ai_teacher_last_prompt_v1") || ""; } catch {}
+
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  if (pool.length > buttons.length && pool[0] === lastFirst) {
+    [pool[0], pool[buttons.length]] = [pool[buttons.length], pool[0]];
+  }
+
+  try { localStorage.setItem("ai_teacher_last_prompt_v1", pool[0]); } catch {}
+
+  buttons.forEach((btn, idx) => {
+    const span = btn.querySelector("span");
+    const text = pool[idx % pool.length];
+    if (span) span.textContent = text;
+  });
+}
+
+window.randomizeWelcomePrompts = randomizeWelcomePrompts;
+randomizeWelcomePrompts();
+
+document.getElementById("navNewChat")?.addEventListener("click", () => {
+  setTimeout(randomizeWelcomePrompts, 30);
+});
+document.getElementById("btnClearChat")?.addEventListener("click", () => {
+  setTimeout(randomizeWelcomePrompts, 30);
+});
+
+
+// ===== ربط البريد الإلكتروني والترحيب الشخصي باسم المستخدم =====
+const USER_PROFILE_KEY = "ai_teacher_user_profile_v1";
+
+function getUserProfile() {
+  try {
+    const raw = localStorage.getItem(USER_PROFILE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (data && typeof data.name === "string" && data.name.trim()) {
+      return { name: data.name.trim(), email: (data.email || "").trim() };
+    }
+  } catch {}
+  return null;
+}
+
+function saveUserProfile(profile) {
+  try {
+    if (profile && profile.name) {
+      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+    } else {
+      localStorage.removeItem(USER_PROFILE_KEY);
+    }
+  } catch {}
+}
+
+function getTimeGreeting() {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return "صباح الخير";
+  if (h >= 12 && h < 18) return "أهلًا بك";
+  return "مساء الخير";
+}
+
+const WELCOME_HEADLINES_WITH_NAME = [
+  (n) => `مرحبًا ${n}، ماذا يدور في ذهنك؟`,
+  (n) => `أهلًا ${n}، كيف أساعدك اليوم؟`,
+  (n) => `جاهز نتعلّم حاجة جديدة يا ${n}؟`,
+  (n) => `${getTimeGreeting()} يا ${n}، بماذا نبدأ اليوم؟`,
+  (n) => `منوّر يا ${n}، عندك سؤال النهارده؟`,
+  (n) => `إيه اللي حابب تفهمه بسرعة يا ${n}؟`,
+  (n) => `يلا بينا ننجز حاجة حلوة يا ${n}!`,
+  (n) => `أهلًا يا ${n}، في إيه تحب نشتغل دلوقتي؟`
+];
+
+const WELCOME_HEADLINES_ANON = [
+  "مرحبًا، ماذا يدور في ذهنك؟",
+  "أهلًا بك، كيف أساعدك اليوم؟",
+  "جاهز نتعلّم حاجة جديدة النهارده؟",
+  "بماذا تحب أن نبدأ اليوم؟",
+  "عندك سؤال صعب؟ اسألني وهشرحهولك ببساطة!",
+  "يلا بينا ننجز حاجة حلوة النهارده!"
+];
+
+function pickNonRepeatingIndex(storageKey, len) {
+  let last = -1;
+  try { last = Number(localStorage.getItem(storageKey)); } catch {}
+  if (len <= 1) return 0;
+  let idx = Math.floor(Math.random() * len);
+  if (idx === last) idx = (idx + 1 + Math.floor(Math.random() * (len - 1))) % len;
+  try { localStorage.setItem(storageKey, String(idx)); } catch {}
+  return idx;
+}
+
+function applyUserGreeting() {
+  const profile = getUserProfile();
+  const titleEl = document.getElementById("welcomeHeroTitle");
+  const heroLabel = document.getElementById("heroLinkAccountLabel");
+  const navLabel = document.getElementById("navAccountLabel");
+  const navBadge = document.getElementById("navAccountBadge");
+  const logoutBtn = document.getElementById("btnLogoutAccount");
+
+  if (profile) {
+    const idx = pickNonRepeatingIndex("ai_teacher_last_headline_name_v1", WELCOME_HEADLINES_WITH_NAME.length);
+    if (titleEl) titleEl.textContent = WELCOME_HEADLINES_WITH_NAME[idx](profile.name);
+    if (heroLabel) heroLabel.textContent = profile.email ? `${profile.name} • ${profile.email}` : profile.name;
+    if (navLabel) navLabel.textContent = profile.name;
+    if (navBadge) navBadge.classList.remove("hidden");
+    if (logoutBtn) logoutBtn.classList.remove("hidden");
+  } else {
+    const idx = pickNonRepeatingIndex("ai_teacher_last_headline_anon_v1", WELCOME_HEADLINES_ANON.length);
+    if (titleEl) titleEl.textContent = WELCOME_HEADLINES_ANON[idx];
+    if (heroLabel) heroLabel.textContent = "اربط بريدك الإلكتروني ليظهر ترحيب باسمك";
+    if (navLabel) navLabel.textContent = "ربط الإيميل";
+    if (navBadge) navBadge.classList.add("hidden");
+    if (logoutBtn) logoutBtn.classList.add("hidden");
+  }
+}
+
+function openAccountModal() {
+  const modal = document.getElementById("accountModal");
+  const nameIn = document.getElementById("accountNameInput");
+  const emailIn = document.getElementById("accountEmailInput");
+  const statusEl = document.getElementById("accountStatusMsg");
+  const profile = getUserProfile();
+  if (nameIn) nameIn.value = profile?.name || "";
+  if (emailIn) emailIn.value = profile?.email || "";
+  if (statusEl) { statusEl.textContent = ""; statusEl.classList.add("hidden"); }
+  if (typeof closeDrawer === "function") closeDrawer();
+  modal?.classList.remove("hidden");
+}
+
+function closeAccountModal() {
+  document.getElementById("accountModal")?.classList.add("hidden");
+}
+
+document.getElementById("navOpenAccount")?.addEventListener("click", openAccountModal);
+document.getElementById("btnHeroLinkAccount")?.addEventListener("click", openAccountModal);
+document.getElementById("btnCloseAccountModal")?.addEventListener("click", closeAccountModal);
+document.getElementById("accountModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "accountModal") closeAccountModal();
+});
+
+document.getElementById("accountForm")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = (document.getElementById("accountNameInput")?.value || "").trim().slice(0, 40);
+  const email = (document.getElementById("accountEmailInput")?.value || "").trim().slice(0, 120);
+  const statusEl = document.getElementById("accountStatusMsg");
+  if (!name || !email || !email.includes("@")) return;
+  saveUserProfile({ name, email });
+  applyUserGreeting();
+  if (statusEl) {
+    statusEl.textContent = `تم ربط حسابك يا ${name} بنجاح!`;
+    statusEl.classList.remove("hidden");
+  }
+  setTimeout(closeAccountModal, 900);
+});
+
+document.getElementById("btnLogoutAccount")?.addEventListener("click", () => {
+  saveUserProfile(null);
+  applyUserGreeting();
+  closeAccountModal();
+});
+
+document.getElementById("btnDrawerNewChat")?.addEventListener("click", () => {
+  setTimeout(() => {
+    applyUserGreeting();
+    if (typeof randomizeWelcomePrompts === "function") randomizeWelcomePrompts();
+  }, 40);
+});
+
+applyUserGreeting();
