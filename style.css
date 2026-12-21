@@ -149,3 +149,158 @@ input:-webkit-autofill:active {
   caret-color: #f4f4f5 !important;
   transition: background-color 9999s ease-in-out 0s;
 }
+
+/* ===== دعم الوضع الفاتح (Light Mode) ===== */
+html.light-mode body {
+  background-color: #f4f4f5;
+  color: #18181b;
+}
+
+html.light-mode body.robot-bg-page {
+  background-image:
+    linear-gradient(rgba(244, 244, 245, 0.86), rgba(228, 228, 231, 0.90)),
+    url('assets/robot-bg.jpg');
+}
+
+html.light-mode header {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: #e4e4e7 !important;
+}
+
+html.light-mode main section {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  border-color: #d4d4d8 !important;
+}
+
+html.light-mode #settingsDrawer,
+html.light-mode #settingsDrawer .bg-black {
+  background-color: #ffffff !important;
+  color: #18181b !important;
+  border-color: #e4e4e7 !important;
+}
+
+html.light-mode #chatForm,
+html.light-mode .bg-zinc-950,
+html.light-mode .bg-zinc-950\/85,
+html.light-mode .bg-zinc-950\/95 {
+  background-color: #ffffff !important;
+  color: #18181b !important;
+}
+
+html.light-mode .bg-zinc-900,
+html.light-mode .bg-zinc-900\/90,
+html.light-mode .bg-zinc-900\/70 {
+  background-color: #f4f4f5 !important;
+  color: #18181b !important;
+}
+
+html.light-mode .bg-zinc-800 {
+  background-color: #e4e4e7 !important;
+  color: #18181b !important;
+}
+
+html.light-mode .border-zinc-900,
+html.light-mode .border-zinc-800,
+html.light-mode .border-zinc-800\/80,
+html.light-mode .border-zinc-700 {
+  border-color: #d4d4d8 !important;
+}
+
+html.light-mode .text-white,
+html.light-mode .text-zinc-100,
+html.light-mode .text-zinc-200 {
+  color: #18181b !important;
+}
+
+html.light-mode .text-zinc-300 {
+  color: #27272a !important;
+}
+
+html.light-mode .text-zinc-400,
+html.light-mode .text-zinc-500 {
+  color: #52525b !important;
+}
+
+html.light-mode .hover\:bg-zinc-900:hover,
+html.light-mode .hover\:bg-zinc-800:hover,
+html.light-mode .hover\:bg-zinc-800\/70:hover,
+html.light-mode .hover\:bg-zinc-700:hover {
+  background-color: #e4e4e7 !important;
+}
+
+html.light-mode input,
+html.light-mode textarea,
+html.light-mode select {
+  background-color: #f4f4f5 !important;
+  color: #18181b !important;
+  border-color: #d4d4d8 !important;
+}
+
+html.light-mode #userInput {
+  background-color: transparent !important;
+}
+
+html.light-mode input:-webkit-autofill,
+html.light-mode input:-webkit-autofill:hover,
+html.light-mode input:-webkit-autofill:focus,
+html.light-mode input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #f4f4f5 inset !important;
+  -webkit-text-fill-color: #18181b !important;
+  caret-color: #18181b !important;
+}
+
+html.light-mode .spectrum-input-shell {
+  background: #d4d4d8;
+}
+
+html.light-mode button.bg-blue-600,
+html.light-mode button.bg-indigo-600,
+html.light-mode button.bg-emerald-600,
+html.light-mode button.bg-rose-600,
+html.light-mode button.bg-gradient-to-l {
+  color: #ffffff !important;
+}
+
+html.light-mode button.bg-blue-600 .text-white,
+html.light-mode button.bg-indigo-600 .text-white,
+html.light-mode button.bg-emerald-600 .text-white,
+html.light-mode button.bg-rose-600 .text-white,
+html.light-mode button.bg-gradient-to-l span {
+  color: #ffffff !important;
+}
+
+html.light-mode .divide-zinc-800\/80 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e4e4e7 !important;
+}
+
+/* وضع اتجاه اليسار-لليمين (English LTR) للقائمة الجانبية */
+html[dir="ltr"] #settingsDrawer {
+  right: auto;
+  left: 0;
+  border-left: none;
+  border-right: 1px solid #18181b;
+}
+
+html[dir="ltr"] #settingsDrawer.translate-x-full {
+  transform: translateX(-100%) !important;
+}
+
+html[dir="ltr"] #settingsDrawer.translate-x-0 {
+  transform: translateX(0) !important;
+}
+
+html[dir="ltr"] .quick-prompt,
+html[dir="ltr"] .settings-menu-item,
+html[dir="ltr"] .tool-mode-btn {
+  text-align: left !important;
+}
+
+html[dir="ltr"] #settingsSearchIcon {
+  right: auto !important;
+  left: 0.875rem !important;
+}
+
+html[dir="ltr"] #settingsSearchInput {
+  padding-right: 0.75rem !important;
+  padding-left: 2.5rem !important;
+}

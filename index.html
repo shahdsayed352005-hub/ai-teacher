@@ -31,6 +31,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem("ai_teacher_theme_v1") || "dark";
+        if (theme === "light") document.documentElement.classList.add("light-mode");
+        var savedUi = localStorage.getItem("ai_teacher_ui_lang_v1") || "auto";
+        var lang = savedUi === "auto"
+          ? ((navigator.language || "ar").toLowerCase().startsWith("en") ? "en" : "ar")
+          : (savedUi === "en" ? "en" : "ar");
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body class="robot-bg-page text-zinc-100 min-h-screen flex flex-col">
 
@@ -117,7 +131,7 @@
               <span id="heroAccountAvatar" class="w-4 h-4 rounded-full bg-blue-600/20 text-blue-300 text-[10px] font-bold flex items-center justify-center overflow-hidden shrink-0"><i data-lucide="user-circle" class="w-3.5 h-3.5 text-blue-400"></i></span>
               <span id="heroLinkAccountLabel">اربط بريدك الإلكتروني ليظهر ترحيب باسمك</span>
             </button>
-            <p class="text-xs sm:text-sm text-zinc-400 mt-1">اسألني أي شيء، أرفق صورة لتحليلها أو تعديلها، أو ابدأ مكالمة صوتية مباشرة</p>
+            <p id="welcomeHeroSubtitle" class="text-xs sm:text-sm text-zinc-400 mt-1">اسألني أي شيء، أرفق صورة لتحليلها أو تعديلها، أو ابدأ مكالمة صوتية مباشرة</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-right">
             <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
@@ -197,6 +211,16 @@
               placeholder="اسأل AI Teacher..."
               class="flex-1 bg-transparent text-zinc-100 placeholder-zinc-500 px-2 py-2 text-sm focus:outline-none min-w-0"
             />
+
+            <button
+              id="btnVoiceMessage"
+              type="button"
+              title="إرسال رسالة صوتية"
+              aria-label="إرسال رسالة صوتية"
+              class="w-10 h-10 rounded-xl bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors shrink-0"
+            >
+              <i data-lucide="mic" class="w-4 h-4"></i>
+            </button>
 
             <button
               id="btnStartCall"
@@ -346,52 +370,112 @@
           <button type="button" data-settings-target="sec-general" data-search="عام شخصية تعليمات لغة لهجة ترحيب اخطاء تعلم" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="settings" class="w-4 h-4 text-zinc-300"></i>
-              <span>عام واللغة</span>
+              <span data-i18n="menu_general">عام واللغة</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
           <button type="button" data-settings-target="sec-voice" data-search="صوت نطق سرعة لهجات لغات مكالمة" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="audio-lines" class="w-4 h-4 text-blue-400"></i>
-              <span>الصوت وسرعة الرد</span>
+              <span data-i18n="menu_voice">الصوت وسرعة الرد</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
           <button type="button" data-settings-target="sec-usage" data-search="استخدام حدود عداد طلبات محادثات ملاحظات" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
-              <span>الاستخدام والحدود</span>
+              <span data-i18n="menu_usage">الاستخدام والحدود</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
           <button type="button" data-settings-target="sec-security" data-search="امان حماية حساب تسجيل دخول بريد صورة اتصال خادم" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="lock" class="w-4 h-4 text-amber-400"></i>
-              <span>الأمان وتسجيل الدخول</span>
+              <span data-i18n="menu_security">الأمان وتسجيل الدخول</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
           <button type="button" data-settings-target="sec-canvas" data-search="اكواد معاينة canvas برمجة iframe" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="code-2" class="w-4 h-4 text-indigo-400"></i>
-              <span>الأكواد والمعاينة (Canvas)</span>
+              <span data-i18n="menu_canvas">الأكواد والمعاينة (Canvas)</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
           <button type="button" data-settings-target="sec-storage" data-search="تخزين سجل بيانات تصدير مسح حذف localstorage" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="hard-drive" class="w-4 h-4 text-cyan-400"></i>
-              <span>التخزين والسجل والبيانات</span>
+              <span data-i18n="menu_storage">التخزين والسجل والبيانات</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
-          <button type="button" data-settings-target="sec-privacy" data-search="خصوصية سلامة رفاهية امان بيانات مفتاح" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+          <button type="button" data-settings-target="sec-privacy" data-search="خصوصية سلامة رفاهية امان بيانات مفتاح privacy safety" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
             <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
               <i data-lucide="shield-check" class="w-4 h-4 text-violet-400"></i>
-              <span>مركز الخصوصية والسلامة</span>
+              <span data-i18n="menu_privacy">مركز الخصوصية والسلامة</span>
             </span>
             <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
           </button>
+
+          <!-- المظهر (داكن / فاتح) -->
+          <div class="settings-menu-item w-full px-4 py-3 flex items-center justify-between" data-search="مظهر داكن فاتح ثيم الوان theme dark light appearance">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="moon" class="w-4 h-4 text-indigo-400"></i>
+              <span data-i18n="menu_theme">المظهر</span>
+            </span>
+            <select id="themeSelect" class="text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="dark">داكن</option>
+              <option value="light">فاتح</option>
+            </select>
+          </div>
+
+          <!-- لغة الواجهة -->
+          <div class="settings-menu-item w-full px-4 py-3 flex items-center justify-between" data-search="لغة واجهة عربي انجليزي ترجمة language english arabic rtl ltr">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="globe" class="w-4 h-4 text-cyan-400"></i>
+              <span data-i18n="menu_ui_lang">لغة الواجهة</span>
+            </span>
+            <select id="uiLangSelect" class="text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="auto">تلقائي</option>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- قسم الحصول على الدعم -->
+        <div id="settingsSupportGroup" class="space-y-1.5 pt-2">
+          <div data-i18n="support_section_title" class="px-2 text-[11px] font-bold text-zinc-400">الحصول على الدعم</div>
+          <div class="rounded-2xl bg-zinc-900/90 border border-zinc-800 divide-y divide-zinc-800/80 overflow-hidden">
+            <button type="button" data-settings-target="sec-help" data-search="مساعدة شرح تعليمات اسئلة شائعة help faq" class="settings-menu-item w-full px-4 py-3 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+              <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+                <i data-lucide="help-circle" class="w-4 h-4 text-sky-400"></i>
+                <span data-i18n="menu_help">مساعدة</span>
+              </span>
+              <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+            </button>
+            <button type="button" data-settings-target="sec-report" data-search="ابلاغ مشكلة خطأ دعم فني شكوى report bug issue feedback" class="settings-menu-item w-full px-4 py-3 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+              <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+                <i data-lucide="message-square-warning" class="w-4 h-4 text-amber-400"></i>
+                <span data-i18n="menu_report">الإبلاغ عن مشكلة</span>
+              </span>
+              <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+            </button>
+            <button type="button" data-settings-target="sec-about" data-search="لمحة عن التطبيق اصدار معلومات about info" class="settings-menu-item w-full px-4 py-3 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+              <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+                <i data-lucide="info" class="w-4 h-4 text-emerald-400"></i>
+                <span data-i18n="menu_about">لمحة</span>
+              </span>
+              <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+            </button>
+            <button type="button" data-settings-target="sec-changelog" data-search="تحديثات جديد مميزات سجل اصدارات updates changelog" class="settings-menu-item w-full px-4 py-3 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+              <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+                <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+                <span data-i18n="menu_changelog">التحديثات</span>
+              </span>
+              <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+            </button>
+          </div>
         </div>
 
         <!-- 1. عام واللغة -->
@@ -437,6 +521,21 @@
             </div>
             <div id="learnedNotesList" class="space-y-1.5 max-h-28 overflow-y-auto"></div>
           </div>
+
+          <!-- مساعدون مخصّصون (Custom Personas) -->
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+                <i data-lucide="gem" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span data-i18n="custom_personas_title">مساعدين مخصّصين</span>
+              </span>
+            </div>
+            <p data-i18n="custom_personas_desc" class="text-[11px] text-zinc-400 leading-relaxed">أنشئ شخصيات تعليمية خاصة بك واحفظها على جهازك (مثل: معلم رياضيات، مدرب إنجليزي).</p>
+            <input id="customPersonaNameInput" type="text" maxlength="40" placeholder="اسم المساعد (مثال: مدرّب بايثون)..." class="w-full text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <textarea id="customPersonaPromptInput" rows="2" maxlength="600" placeholder="تعليمات المساعد وأسلوبه..." class="w-full text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"></textarea>
+            <button id="btnAddCustomPersona" type="button" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors" data-i18n="custom_personas_add">إضافة وحفظ المساعد</button>
+            <div id="customPersonasList" class="space-y-1.5 max-h-32 overflow-y-auto"></div>
+          </div>
         </div>
 
         <!-- 2. الصوت وسرعة الرد -->
@@ -478,9 +577,20 @@
               <button type="button" data-rate="1.25" class="rate-preset-btn py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 font-medium">سريع</button>
               <button type="button" data-rate="1.5" class="rate-preset-btn py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 font-medium">سريع جدًا</button>
             </div>
+            <div class="pt-1 space-y-1.5">
+              <label for="voiceNameSelect" class="block text-xs font-semibold text-zinc-200" data-i18n="voice_name_label">نبرة الصوت المفضّلة</label>
+              <select id="voiceNameSelect" class="w-full text-xs sm:text-sm bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="Aoede" selected>Aoede — بنت (دافئ وهادئ)</option>
+                <option value="Kore">Kore — بنت (واضح وحيوي)</option>
+                <option value="Zephyr">Zephyr — بنت (سلس وعصري)</option>
+                <option value="Puck">Puck — شاب / ولد (نشيط ومرح)</option>
+                <option value="Charon">Charon — راجل (عميق وهادئ)</option>
+                <option value="Fenrir">Fenrir — راجل (قوي وواثق)</option>
+              </select>
+            </div>
             <button id="btnTestVoice" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors">
               <i data-lucide="volume-2" class="w-4 h-4"></i>
-              <span>تجربة الصوت بالسرعة المختارة</span>
+              <span data-i18n="voice_test_btn">تجربة الصوت بالسرعة المختارة</span>
             </button>
           </div>
         </div>
@@ -569,8 +679,14 @@
           </div>
           <button id="btnExportAllData" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-100 flex items-center justify-center gap-2 transition-colors">
             <i data-lucide="download" class="w-4 h-4 text-cyan-400"></i>
-            <span>تصدير المحادثات والبيانات (JSON)</span>
+            <span data-i18n="storage_export">تصدير المحادثات والبيانات (JSON)</span>
           </button>
+          <input id="importDataFileInput" type="file" accept=".json,application/json" class="hidden" />
+          <button id="btnImportAllData" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-100 flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="upload" class="w-4 h-4 text-emerald-400"></i>
+            <span data-i18n="storage_import">استيراد نسخة احتياطية (JSON)</span>
+          </button>
+          <p id="importDataStatus" class="hidden text-[11px] text-center font-medium"></p>
           <button id="btnClearSavedChatsOnly" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-300 flex items-center justify-center gap-2 transition-colors">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
             <span>مسح المحادثات المحفوظة فقط</span>
@@ -591,12 +707,63 @@
             <p>• يمكنك حذف بياناتك بالكامل في أي وقت من قسم «التخزين والسجل والبيانات».</p>
           </div>
         </div>
+
+        <!-- 8. مساعدة -->
+        <div id="sec-help" class="settings-panel hidden space-y-3 text-xs text-zinc-300 leading-relaxed">
+          <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+            <div class="font-semibold text-white text-sm" data-i18n="help_title">دليل سريع لاستخدام AI Teacher</div>
+            <p data-i18n="help_q1">• <strong>مكالمات الصوت والفيديو:</strong> اضغط أيقونة الهاتف في شريط الكتابة للتحدث بـ 18 لغة ولهجة مع رد صوتي طبيعي.</p>
+            <p data-i18n="help_q2">• <strong>مختبر البرمجة وCanvas:</strong> جرّب JavaScript وHTML/CSS وPython حقيقيًا داخل المتصفح، مع فحص ومراجعة ذكية لـ 13 لغة إضافية.</p>
+            <p data-i18n="help_q3">• <strong>حفظ البيانات ونقلها:</strong> يمكنك تصدير نسخة احتياطية (JSON) من قسم التخزين واستيرادها على أي جهاز آخر مجانًا.</p>
+            <p data-i18n="help_q4">• <strong>المساعدين المخصّصين:</strong> من قسم «عام واللغة» أنشئ معلمك الخاص بالتعليمات التي تناسبك.</p>
+          </div>
+        </div>
+
+        <!-- 9. الإبلاغ عن مشكلة -->
+        <div id="sec-report" class="settings-panel hidden space-y-3">
+          <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-3">
+            <div class="font-semibold text-white text-sm" data-i18n="report_title">الإبلاغ عن مشكلة أو اقتراح</div>
+            <p class="text-[11px] text-zinc-400 leading-relaxed" data-i18n="report_desc">اكتب تفاصيل المشكلة التي واجهتك أو الميزة التي تتمنى إضافتها، وسيصلنا بلاغك فورًا.</p>
+            <textarea id="reportIssueInput" rows="4" maxlength="450" placeholder="اشرح المشكلة هنا..." class="w-full text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-amber-400/70 leading-relaxed"></textarea>
+            <button id="btnSubmitIssueReport" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold transition-colors" data-i18n="report_send_btn">إرسال البلاغ</button>
+            <p id="reportIssueStatus" class="hidden text-[11px] text-center font-medium"></p>
+          </div>
+        </div>
+
+        <!-- 10. لمحة -->
+        <div id="sec-about" class="settings-panel hidden space-y-3 text-xs text-zinc-300 leading-relaxed">
+          <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2 text-center">
+            <img src="assets/icon-192.png" alt="AI Teacher" class="w-14 h-14 mx-auto rounded-2xl shadow-md" />
+            <div class="text-base font-extrabold text-white">AI Teacher</div>
+            <div class="text-[11px] text-emerald-400 font-semibold" data-i18n="about_version">الإصدار المجاني v2.4</div>
+            <p class="pt-1 text-zinc-300" data-i18n="about_desc">منصتك التعليمية التفاعلية المجانية للدردشة الذكية، مكالمات الصوت والفيديو بـ 18 لغة ولهجة، مختبر البرمجة لـ 16 لغة، محرر الصور، ودفاتر الملاحظات — مع حفظ بياناتك محليًا على جهازك.</p>
+          </div>
+        </div>
+
+        <!-- 11. التحديثات -->
+        <div id="sec-changelog" class="settings-panel hidden space-y-3 text-xs text-zinc-300 leading-relaxed">
+          <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+            <div class="font-semibold text-white text-sm" data-i18n="changelog_title">أحدث التحديثات</div>
+            <div class="space-y-1.5 border-r-2 border-indigo-500 pr-2.5">
+              <div class="font-bold text-indigo-300">v2.4</div>
+              <p data-i18n="changelog_v24">• إضافة المظهر الفاتح/الداكن ولغة الواجهة الكاملة (عربي RTL ↔ إنجليزي LTR).<br>• اختيار نبرة الصوت المفضّلة (6 أصوات طبيعية).<br>• المساعدين المخصّصين، استيراد النسخ الاحتياطية (JSON)، وقسم الدعم الكامل.</p>
+            </div>
+            <div class="space-y-1.5 border-r-2 border-emerald-500 pr-2.5">
+              <div class="font-bold text-emerald-300">v2.3</div>
+              <p data-i18n="changelog_v23">• نطق صوتي طبيعي فائق الوضوح وسرعة تشغيل مضبوطة.<br>• دعم 18 لغة ولهجة عربية وعالمية في الصوت والمكالمات.</p>
+            </div>
+            <div class="space-y-1.5 border-r-2 border-blue-500 pr-2.5">
+              <div class="font-bold text-blue-300">v2.2</div>
+              <p data-i18n="changelog_v22">• مختبر التدريب البرمجي (16 لغة + تشغيل Python حقيقي عبر Pyodide وJavaScript معزول) وربطه بـ Canvas.</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- شريط البحث في الإعدادات -->
       <div class="px-4 py-3 border-t border-zinc-900 bg-zinc-950 shrink-0">
         <div class="relative">
-          <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <i id="settingsSearchIcon" data-lucide="search" class="w-4 h-4 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input id="settingsSearchInput" type="search" placeholder="البحث في الإعدادات..." class="w-full pr-10 pl-3 py-2.5 rounded-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-blue-500" />
         </div>
       </div>
@@ -675,6 +842,15 @@
         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
         <span class="text-xs sm:text-sm font-bold text-zinc-100 truncate">مكالمة فيديو وصوت مع AI Teacher</span>
       </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+      <select id="callVoiceSelect" title="اختيار الصوت" aria-label="اختيار الصوت" class="text-xs bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-lg px-2 py-1 shrink-0 max-w-[115px]">
+        <option value="Aoede" selected>بنت — Aoede</option>
+        <option value="Kore">بنت — Kore</option>
+        <option value="Zephyr">بنت — Zephyr</option>
+        <option value="Puck">شاب — Puck</option>
+        <option value="Charon">راجل — Charon</option>
+        <option value="Fenrir">راجل — Fenrir</option>
+      </select>
       <select id="callLangSelect" class="text-xs bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-lg px-2 py-1 shrink-0">
         <option value="ar-EG" selected>مصري</option>
         <option value="ar-SA">سعودي / خليجي</option>
@@ -695,6 +871,7 @@
         <option value="ja-JP">日本語</option>
         <option value="ko-KR">한국어</option>
       </select>
+      </div>
     </div>
 
     <div class="flex flex-col items-center text-center gap-4 max-w-md w-full">

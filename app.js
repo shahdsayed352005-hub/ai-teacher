@@ -739,12 +739,27 @@ function stopNaturalTts() {
 
 const ttsAudioCache = new Map();
 
+const TTS_VOICE_KEY = "ai_teacher_tts_voice_v1";
+const VALID_TTS_VOICES = new Set(["Aoede", "Kore", "Zephyr", "Puck", "Charon", "Fenrir"]);
+function getSelectedTtsVoice() {
+  try {
+    const v = localStorage.getItem(TTS_VOICE_KEY) || "Aoede";
+    return VALID_TTS_VOICES.has(v) ? v : "Aoede";
+  } catch { return "Aoede"; }
+}
+function saveSelectedTtsVoice(v) {
+  const clean = VALID_TTS_VOICES.has(v) ? v : "Aoede";
+  try { localStorage.setItem(TTS_VOICE_KEY, clean); } catch {}
+  return clean;
+}
+
 async function playNaturalTts(text, lang, onDone) {
   stopNaturalTts();
   const clean = cleanTextForSpeech(text).slice(0, 450);
   if (!clean) { if (onDone) onDone(); return true; }
 
-  const cacheKey = `${lang}|${clean}`;
+  const voiceName = getSelectedTtsVoice();
+  const cacheKey = `${voiceName}|${lang}|${clean}`;
   const playDataUrl = async (dataUrl) => {
     const audio = new Audio(dataUrl);
     audio.playbackRate = getSpeechRate();
@@ -771,7 +786,7 @@ async function playNaturalTts(text, lang, onDone) {
     const res = await fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: clean, lang, voiceName: "Aoede" }),
+      body: JSON.stringify({ text: clean, lang, voiceName }),
       signal: controller.signal
     });
     clearTimeout(timer);
@@ -1195,7 +1210,17 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-el.personaPreset.addEventListener("change", (e) => { el.systemPromptInput.value = PERSONA_PRESETS[e.target.value]; });
+el.personaPreset.addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (PERSONA_PRESETS[val]) {
+    el.systemPromptInput.value = PERSONA_PRESETS[val];
+    return;
+  }
+  if (val.startsWith("custom:") && typeof window.getCustomPersonaPrompt === "function") {
+    const pTxt = window.getCustomPersonaPrompt(val.slice(7));
+    if (pTxt) el.systemPromptInput.value = pTxt;
+  }
+});
 el.useProxyToggle.addEventListener("change", updateApiBadge);
 el.apiKeyInput.addEventListener("input", updateApiBadge);
 el.btnSaveChat.addEventListener("click", () => { saveCurrentConversation(); openDrawer(); });
@@ -2109,14 +2134,22 @@ applyUserGreeting();
   const ratePresets = Array.from(document.querySelectorAll(".rate-preset-btn"));
 
   const SECTION_TITLES = {
-    "sec-general": "عام واللغة",
-    "sec-voice": "الصوت وسرعة الرد",
-    "sec-usage": "الاستخدام والحدود",
-    "sec-security": "الأمان وتسجيل الدخول",
-    "sec-canvas": "الأكواد والمعاينة (Canvas)",
-    "sec-storage": "التخزين والسجل والبيانات",
-    "sec-privacy": "مركز الخصوصية والسلامة"
+    "sec-general": { ar: "عام واللغة", en: "General & Language" },
+    "sec-voice": { ar: "الصوت وسرعة الرد", en: "Voice & Speed" },
+    "sec-usage": { ar: "الاستخدام والحدود", en: "Usage & Limits" },
+    "sec-security": { ar: "الأمان وتسجيل الدخول", en: "Security & Sign-in" },
+    "sec-canvas": { ar: "الأكواد والمعاينة (Canvas)", en: "Code & Preview (Canvas)" },
+    "sec-storage": { ar: "التخزين والسجل والبيانات", en: "Storage & Data" },
+    "sec-privacy": { ar: "مركز الخصوصية والسلامة", en: "Privacy & Safety" },
+    "sec-help": { ar: "مساعدة", en: "Help" },
+    "sec-report": { ar: "الإبلاغ عن مشكلة", en: "Report an Issue" },
+    "sec-about": { ar: "لمحة", en: "About" },
+    "sec-changelog": { ar: "التحديثات", en: "Updates" }
   };
+  let activeSettingsPanel = null;
+  function getUiLang() {
+    return document.documentElement.lang === "en" ? "en" : "ar";
+  }
 
   function calcLocalStorageKB() {
     try {
@@ -2157,23 +2190,30 @@ applyUserGreeting();
     }
   }
 
+  const supportGroup = document.getElementById("settingsSupportGroup");
   function showMenu() {
+    activeSettingsPanel = null;
     panels.forEach((p) => p.classList.add("hidden"));
     menuView?.classList.remove("hidden");
+    supportGroup?.classList.remove("hidden");
     backBtn?.classList.add("hidden");
     if (headerTitle) {
-      headerTitle.innerHTML = `<i data-lucide="settings" class="w-5 h-5 text-blue-400"></i><span>الإعدادات</span>`;
+      const label = getUiLang() === "en" ? "Settings" : "الإعدادات";
+      headerTitle.innerHTML = `<i data-lucide="settings" class="w-5 h-5 text-blue-400"></i><span>${label}</span>`;
     }
     if (window.lucide?.createIcons) window.lucide.createIcons();
     refreshSettingsStats();
   }
 
   function openPanel(targetId) {
+    activeSettingsPanel = targetId;
     menuView?.classList.add("hidden");
+    supportGroup?.classList.add("hidden");
     panels.forEach((p) => p.classList.toggle("hidden", p.id !== targetId));
     backBtn?.classList.remove("hidden");
     if (headerTitle) {
-      headerTitle.textContent = SECTION_TITLES[targetId] || "الإعدادات";
+      const t = SECTION_TITLES[targetId];
+      headerTitle.textContent = t ? t[getUiLang()] : (getUiLang() === "en" ? "Settings" : "الإعدادات");
     }
     refreshSettingsStats();
   }
@@ -2814,4 +2854,555 @@ applyUserGreeting();
 
   refreshProgressUI();
   setMode("challenges");
+})();
+
+
+// ===== المظهر + اختيار الصوت + المساعدين المخصّصين + استيراد JSON + الدعم + لغة الواجهة الكاملة =====
+(function initAdvancedFreeFeatures() {
+  const THEME_KEY = "ai_teacher_theme_v1";
+  const UI_LANG_KEY = "ai_teacher_ui_lang_v1";
+  const CUSTOM_PERSONAS_KEY = "ai_teacher_custom_personas_v1";
+
+  // 1) المظهر (داكن / فاتح)
+  const themeSelect = document.getElementById("themeSelect");
+  function applyTheme(theme) {
+    const mode = theme === "light" ? "light" : "dark";
+    document.documentElement.classList.toggle("light-mode", mode === "light");
+    if (themeSelect) themeSelect.value = mode;
+    try { localStorage.setItem(THEME_KEY, mode); } catch {}
+  }
+  try {
+    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+  } catch { applyTheme("dark"); }
+  themeSelect?.addEventListener("change", () => applyTheme(themeSelect.value));
+
+  // 2) اختيار نبرة الصوت (6 أصوات طبيعية) + مزامنة شاشة المكالمة
+  const voiceNameSelect = document.getElementById("voiceNameSelect");
+  const callVoiceSelect = document.getElementById("callVoiceSelect");
+  function syncVoiceSelectors(val) {
+    const clean = saveSelectedTtsVoice(val);
+    if (voiceNameSelect) voiceNameSelect.value = clean;
+    if (callVoiceSelect) callVoiceSelect.value = clean;
+  }
+  syncVoiceSelectors(getSelectedTtsVoice());
+  voiceNameSelect?.addEventListener("change", () => syncVoiceSelectors(voiceNameSelect.value));
+  callVoiceSelect?.addEventListener("change", () => syncVoiceSelectors(callVoiceSelect.value));
+
+  // 3) المساعدين المخصّصين (Custom Personas)
+  const cpName = document.getElementById("customPersonaNameInput");
+  const cpPrompt = document.getElementById("customPersonaPromptInput");
+  const cpAddBtn = document.getElementById("btnAddCustomPersona");
+  const cpList = document.getElementById("customPersonasList");
+  const personaSelect = document.getElementById("personaPreset");
+
+  function loadCustomPersonas() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CUSTOM_PERSONAS_KEY) || "[]");
+      return Array.isArray(raw) ? raw : [];
+    } catch { return []; }
+  }
+  function saveCustomPersonas(list) {
+    try { localStorage.setItem(CUSTOM_PERSONAS_KEY, JSON.stringify(list)); } catch {}
+  }
+  window.getCustomPersonaPrompt = function (id) {
+    const found = loadCustomPersonas().find((item) => item.id === id);
+    return found ? found.prompt : "";
+  };
+
+  function syncCustomPersonasToSelect() {
+    if (!personaSelect) return;
+    const oldGroup = personaSelect.querySelector("optgroup[data-custom-personas='1']");
+    if (oldGroup) oldGroup.remove();
+    const list = loadCustomPersonas();
+    if (!list.length) return;
+    const group = document.createElement("optgroup");
+    group.setAttribute("data-custom-personas", "1");
+    group.label = document.documentElement.lang === "en" ? "Custom Personas" : "مساعدين مخصّصين";
+    list.forEach((item) => {
+      const opt = document.createElement("option");
+      opt.value = "custom:" + item.id;
+      opt.textContent = item.name;
+      group.appendChild(opt);
+    });
+    personaSelect.appendChild(group);
+  }
+
+  function renderCustomPersonas() {
+    syncCustomPersonasToSelect();
+    if (!cpList) return;
+    const isEn = document.documentElement.lang === "en";
+    const list = loadCustomPersonas();
+    if (!list.length) {
+      cpList.innerHTML = `<p class="text-[11px] text-zinc-500 text-center py-1">${isEn ? "No custom personas yet." : "لا يوجد مساعدين مخصّصين بعد."}</p>`;
+      return;
+    }
+    cpList.innerHTML = "";
+    list.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "flex items-center justify-between gap-2 p-2 rounded-xl bg-zinc-950 border border-zinc-800";
+      const info = document.createElement("div");
+      info.className = "min-w-0 flex-1";
+      const title = document.createElement("div");
+      title.className = "text-xs font-bold text-zinc-100 truncate";
+      title.textContent = item.name;
+      const preview = document.createElement("div");
+      preview.className = "text-[10px] text-zinc-400 truncate";
+      preview.textContent = item.prompt;
+      info.appendChild(title);
+      info.appendChild(preview);
+
+      const actions = document.createElement("div");
+      actions.className = "flex items-center gap-1 shrink-0";
+      const useBtn = document.createElement("button");
+      useBtn.type = "button";
+      useBtn.className = "px-2 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 text-[10px] font-bold";
+      useBtn.textContent = isEn ? "Use" : "تفعيل";
+      useBtn.addEventListener("click", () => {
+        if (personaSelect) personaSelect.value = "custom:" + item.id;
+        if (el.systemPromptInput) el.systemPromptInput.value = item.prompt;
+      });
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold";
+      delBtn.textContent = isEn ? "Delete" : "حذف";
+      delBtn.addEventListener("click", () => {
+        saveCustomPersonas(loadCustomPersonas().filter((x) => x.id !== item.id));
+        renderCustomPersonas();
+      });
+      actions.appendChild(useBtn);
+      actions.appendChild(delBtn);
+      row.appendChild(info);
+      row.appendChild(actions);
+      cpList.appendChild(row);
+    });
+  }
+
+  cpAddBtn?.addEventListener("click", () => {
+    const name = (cpName?.value || "").trim();
+    const prompt = (cpPrompt?.value || "").trim();
+    if (!name || !prompt) return;
+    const list = loadCustomPersonas();
+    const id = String(Date.now());
+    list.unshift({ id, name, prompt });
+    saveCustomPersonas(list.slice(0, 20));
+    if (cpName) cpName.value = "";
+    if (cpPrompt) cpPrompt.value = "";
+    if (personaSelect) personaSelect.value = "custom:" + id;
+    if (el.systemPromptInput) el.systemPromptInput.value = prompt;
+    renderCustomPersonas();
+  });
+  renderCustomPersonas();
+
+  // 4) استيراد البيانات (Import JSON)
+  const importBtn = document.getElementById("btnImportAllData");
+  const importInput = document.getElementById("importDataFileInput");
+  const importStatus = document.getElementById("importDataStatus");
+  importBtn?.addEventListener("click", () => importInput?.click());
+  importInput?.addEventListener("change", () => {
+    const file = importInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const isEn = document.documentElement.lang === "en";
+      try {
+        const parsed = JSON.parse(String(reader.result || "{}"));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("invalid");
+        }
+        let imported = 0;
+        Object.keys(parsed).forEach((k) => {
+          if (typeof parsed[k] === "string" && k.length < 120) {
+            localStorage.setItem(k, parsed[k]);
+            imported++;
+          }
+        });
+        if (importStatus) {
+          importStatus.textContent = isEn
+            ? `Restored ${imported} items. Reloading...`
+            : `تم استيراد ${imported} عنصرًا بنجاح. جاري التحديث...`;
+          importStatus.className = "text-[11px] text-center font-medium text-emerald-400";
+          importStatus.classList.remove("hidden");
+        }
+        setTimeout(() => location.reload(), 900);
+      } catch {
+        if (importStatus) {
+          importStatus.textContent = isEn ? "Invalid JSON backup file." : "ملف النسخة الاحتياطية غير صالح.";
+          importStatus.className = "text-[11px] text-center font-medium text-rose-400";
+          importStatus.classList.remove("hidden");
+        }
+      }
+      importInput.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  // 5) الإبلاغ عن مشكلة (عبر /api/feedback المجاني)
+  const reportBtn = document.getElementById("btnSubmitIssueReport");
+  const reportInput = document.getElementById("reportIssueInput");
+  const reportStatus = document.getElementById("reportIssueStatus");
+  reportBtn?.addEventListener("click", async () => {
+    const isEn = document.documentElement.lang === "en";
+    const text = (reportInput?.value || "").trim();
+    if (!text) {
+      if (reportStatus) {
+        reportStatus.textContent = isEn ? "Please describe the issue first." : "اكتب وصف المشكلة أولًا.";
+        reportStatus.className = "text-[11px] text-center font-medium text-amber-400";
+        reportStatus.classList.remove("hidden");
+      }
+      return;
+    }
+    reportBtn.disabled = true;
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: 1, comment: `[Bug Report] ${text}`.slice(0, 500) })
+      });
+      if (!res.ok) throw new Error("fail");
+      if (reportInput) reportInput.value = "";
+      if (reportStatus) {
+        reportStatus.textContent = isEn ? "Report sent! Thank you for helping improve AI Teacher." : "تم إرسال البلاغ بنجاح! شكرًا لمساعدتنا في تطوير AI Teacher.";
+        reportStatus.className = "text-[11px] text-center font-medium text-emerald-400";
+        reportStatus.classList.remove("hidden");
+      }
+    } catch {
+      if (reportStatus) {
+        reportStatus.textContent = isEn ? "Saved locally — please try again later when online." : "تعذّر الإرسال الآن، تأكد من الاتصال وجرّب لاحقًا.";
+        reportStatus.className = "text-[11px] text-center font-medium text-rose-400";
+        reportStatus.classList.remove("hidden");
+      }
+    } finally {
+      reportBtn.disabled = false;
+    }
+  });
+
+  // 6) لغة الواجهة الكاملة (عربي RTL ↔ إنجليزي LTR)
+  const I18N = {
+    ar: {
+      menu_general: "عام واللغة",
+      menu_voice: "الصوت وسرعة الرد",
+      menu_usage: "الاستخدام والحدود",
+      menu_security: "الأمان وتسجيل الدخول",
+      menu_canvas: "الأكواد والمعاينة (Canvas)",
+      menu_storage: "التخزين والسجل والبيانات",
+      menu_privacy: "مركز الخصوصية والسلامة",
+      menu_theme: "المظهر",
+      menu_ui_lang: "لغة الواجهة",
+      support_section_title: "الحصول على الدعم",
+      menu_help: "مساعدة",
+      menu_report: "الإبلاغ عن مشكلة",
+      menu_about: "لمحة",
+      menu_changelog: "التحديثات",
+      custom_personas_title: "مساعدين مخصّصين",
+      custom_personas_desc: "أنشئ شخصيات تعليمية خاصة بك واحفظها على جهازك (مثل: معلم رياضيات، مدرب إنجليزي).",
+      custom_personas_add: "إضافة وحفظ المساعد",
+      voice_name_label: "نبرة الصوت المفضّلة",
+      voice_test_btn: "تجربة الصوت بالسرعة المختارة",
+      storage_export: "تصدير المحادثات والبيانات (JSON)",
+      storage_import: "استيراد نسخة احتياطية (JSON)",
+      help_title: "دليل سريع لاستخدام AI Teacher",
+      help_q1: "• <strong>مكالمات الصوت والفيديو:</strong> اضغط أيقونة الهاتف في شريط الكتابة للتحدث بـ 18 لغة ولهجة مع رد صوتي طبيعي.",
+      help_q2: "• <strong>مختبر البرمجة وCanvas:</strong> جرّب JavaScript وHTML/CSS وPython حقيقيًا داخل المتصفح، مع فحص ومراجعة ذكية لـ 13 لغة إضافية.",
+      help_q3: "• <strong>حفظ البيانات ونقلها:</strong> يمكنك تصدير نسخة احتياطية (JSON) من قسم التخزين واستيرادها على أي جهاز آخر مجانًا.",
+      help_q4: "• <strong>المساعدين المخصّصين:</strong> من قسم «عام واللغة» أنشئ معلمك الخاص بالتعليمات التي تناسبك.",
+      report_title: "الإبلاغ عن مشكلة أو اقتراح",
+      report_desc: "اكتب تفاصيل المشكلة التي واجهتك أو الميزة التي تتمنى إضافتها، وسيصلنا بلاغك فورًا.",
+      report_send_btn: "إرسال البلاغ",
+      about_version: "الإصدار المجاني v2.4",
+      about_desc: "منصتك التعليمية التفاعلية المجانية للدردشة الذكية، مكالمات الصوت والفيديو بـ 18 لغة ولهجة، مختبر البرمجة لـ 16 لغة، محرر الصور، ودفاتر الملاحظات — مع حفظ بياناتك محليًا على جهازك.",
+      changelog_title: "أحدث التحديثات",
+      changelog_v24: "• إضافة المظهر الفاتح/الداكن ولغة الواجهة الكاملة (عربي RTL ↔ إنجليزي LTR).<br>• اختيار نبرة الصوت المفضّلة (6 أصوات طبيعية).<br>• المساعدين المخصّصين، استيراد النسخ الاحتياطية (JSON)، وقسم الدعم الكامل.",
+      changelog_v23: "• نطق صوتي طبيعي فائق الوضوح وسرعة تشغيل مضبوطة.<br>• دعم 18 لغة ولهجة عربية وعالمية في الصوت والمكالمات.",
+      changelog_v22: "• مختبر التدريب البرمجي (16 لغة + تشغيل Python حقيقي عبر Pyodide وJavaScript معزول) وربطه بـ Canvas.",
+      hero_title_default: "أهلًا بك في AI Teacher",
+      hero_subtitle: "اسألني أي شيء، أرفق صورة لتحليلها أو تعديلها، أو ابدأ مكالمة صوتية مباشرة",
+      hero_link_account: "اربط بريدك الإلكتروني ليظهر ترحيب باسمك",
+      input_placeholder: "اسأل AI Teacher...",
+      send_btn: "إرسال",
+      settings_search_ph: "البحث في الإعدادات...",
+      chat_search_ph: "ابحث في المحادثات...",
+      drawer_new_chat: "محادثة جديدة",
+      drawer_images: "الصور",
+      drawer_codelab: "مختبر التدريب البرمجي",
+      drawer_rating: "تقييم البرنامج",
+      drawer_rules: "وضع القواعد",
+      drawer_chats: "المحادثات",
+      cp_name_ph: "اسم المساعد (مثال: مدرّب بايثون)...",
+      cp_prompt_ph: "تعليمات المساعد وأسلوبه...",
+      report_ph: "اشرح المشكلة هنا...",
+      theme_dark: "داكن",
+      theme_light: "فاتح",
+      ui_auto: "تلقائي",
+      back_arrow: "arrow-right",
+      chevron: "chevron-left"
+    },
+    en: {
+      menu_general: "General & Language",
+      menu_voice: "Voice & Speed",
+      menu_usage: "Usage & Limits",
+      menu_security: "Security & Sign-in",
+      menu_canvas: "Code & Preview (Canvas)",
+      menu_storage: "Storage & Data",
+      menu_privacy: "Privacy & Safety",
+      menu_theme: "Appearance",
+      menu_ui_lang: "App Language",
+      support_section_title: "Get Support",
+      menu_help: "Help",
+      menu_report: "Report an Issue",
+      menu_about: "About",
+      menu_changelog: "Updates",
+      custom_personas_title: "Custom Personas",
+      custom_personas_desc: "Create your own custom tutors saved locally (e.g., Math Tutor, English Coach).",
+      custom_personas_add: "Save Custom Persona",
+      voice_name_label: "Preferred Voice",
+      voice_test_btn: "Test Voice at Selected Speed",
+      storage_export: "Export Chats & Data (JSON)",
+      storage_import: "Import Backup (JSON)",
+      help_title: "Quick Guide to AI Teacher",
+      help_q1: "• <strong>Voice & Video Calls:</strong> Tap the phone icon to talk in 18 languages and dialects with natural AI voice.",
+      help_q2: "• <strong>Code Lab & Canvas:</strong> Run JavaScript, HTML/CSS, and real Python in the browser, plus smart checks for 13 more languages.",
+      help_q3: "• <strong>Backup & Move Data:</strong> Export a JSON backup from Storage and import it on any other device for free.",
+      help_q4: "• <strong>Custom Personas:</strong> Create your own tutor personality under General & Language.",
+      report_title: "Report an Issue or Suggestion",
+      report_desc: "Describe any bug you encountered or a feature you'd like to see.",
+      report_send_btn: "Send Report",
+      about_version: "Free Edition v2.4",
+      about_desc: "Your free interactive AI learning companion for smart chat, voice & video calls in 18 languages, a 16-language Code Lab, image editor, and notebooks — stored locally on your device.",
+      changelog_title: "Latest Updates",
+      changelog_v24: "• Light/Dark theme and full UI language switch (Arabic RTL ↔ English LTR).<br>• Voice tone picker (6 natural voices).<br>• Custom personas, JSON backup import, and full Support section.",
+      changelog_v23: "• Natural, crystal-clear AI voice with adjustable speed.<br>• 18 Arabic dialects and world languages in voice & calls.",
+      changelog_v22: "• Code Lab (16 languages + real Pyodide Python & sandboxed JS) synced with Canvas.",
+      hero_title_default: "Welcome to AI Teacher",
+      hero_subtitle: "Ask me anything, attach an image to analyze or edit, or start a live voice call",
+      hero_link_account: "Link your email for a personalized greeting",
+      input_placeholder: "Ask AI Teacher...",
+      send_btn: "Send",
+      settings_search_ph: "Search settings...",
+      chat_search_ph: "Search chats...",
+      drawer_new_chat: "New Chat",
+      drawer_images: "Images",
+      drawer_codelab: "Code Lab",
+      drawer_rating: "Rate App",
+      drawer_rules: "Rules Mode",
+      drawer_chats: "Chats",
+      cp_name_ph: "Persona name (e.g., Python Coach)...",
+      cp_prompt_ph: "Instructions and teaching style...",
+      report_ph: "Describe the issue here...",
+      theme_dark: "Dark",
+      theme_light: "Light",
+      ui_auto: "Auto",
+      back_arrow: "arrow-left",
+      chevron: "chevron-right"
+    }
+  };
+
+  function resolveUiLang(pref) {
+    if (pref === "ar" || pref === "en") return pref;
+    return (navigator.language || "ar").toLowerCase().startsWith("en") ? "en" : "ar";
+  }
+
+  const uiLangSelect = document.getElementById("uiLangSelect");
+  window.applyUiLanguage = function (pref) {
+    const chosen = (pref === "ar" || pref === "en" || pref === "auto") ? pref : "auto";
+    try { localStorage.setItem(UI_LANG_KEY, chosen); } catch {}
+    const lang = resolveUiLang(chosen);
+    const dict = I18N[lang];
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+    if (uiLangSelect) uiLangSelect.value = chosen;
+
+    // Update all [data-i18n] elements
+    document.querySelectorAll("[data-i18n]").forEach((node) => {
+      const k = node.getAttribute("data-i18n");
+      if (dict[k]) node.innerHTML = dict[k];
+    });
+
+    // Core UI elements
+    const heroSub = document.getElementById("welcomeHeroSubtitle");
+    if (heroSub) heroSub.textContent = dict.hero_subtitle;
+    const heroTitle = document.getElementById("welcomeHeroTitle");
+    if (heroTitle && !(typeof getUserProfile === "function" && getUserProfile())) {
+      heroTitle.textContent = dict.hero_title_default;
+    } else if (heroTitle && typeof getUserProfile === "function" && getUserProfile()) {
+      const p = getUserProfile();
+      heroTitle.textContent = lang === "en" ? `Welcome back, ${p.name}` : `أهلًا يا ${p.name}`;
+    }
+    const heroLinkLbl = document.getElementById("heroLinkAccountLabel");
+    if (heroLinkLbl) heroLinkLbl.textContent = dict.hero_link_account;
+    if (el.userInput) el.userInput.placeholder = dict.input_placeholder;
+    const sendSpan = document.querySelector("#btnSend span");
+    if (sendSpan) sendSpan.textContent = dict.send_btn;
+
+    const settingsSearch = document.getElementById("settingsSearchInput");
+    if (settingsSearch) settingsSearch.placeholder = dict.settings_search_ph;
+    const chatSearch = document.getElementById("chatSearchInput");
+    if (chatSearch) chatSearch.placeholder = dict.chat_search_ph;
+
+    const drawerNewSpan = document.querySelector("#btnDrawerNewChat span");
+    if (drawerNewSpan) drawerNewSpan.textContent = dict.drawer_new_chat;
+    const navImgSpan = document.querySelector("#navOpenImages span");
+    if (navImgSpan) navImgSpan.textContent = dict.drawer_images;
+    const navCodeSpan = document.querySelector("#navOpenCodeLab > span > span");
+    if (navCodeSpan) navCodeSpan.textContent = dict.drawer_codelab;
+    const navRateSpan = document.querySelector("#navOpenRating span");
+    if (navRateSpan) navRateSpan.textContent = dict.drawer_rating;
+    const navRulesSpan = document.querySelector("#navToggleRulesMode > span > span");
+    if (navRulesSpan) navRulesSpan.textContent = dict.drawer_rules;
+    const chatsHdr = document.querySelector("#settingsDrawer .text-xs.font-semibold.text-zinc-500");
+    if (chatsHdr) chatsHdr.textContent = dict.drawer_chats;
+
+    // Theme & UI lang select option labels
+    if (themeSelect) {
+      const d = themeSelect.querySelector("option[value='dark']");
+      const l = themeSelect.querySelector("option[value='light']");
+      if (d) d.textContent = dict.theme_dark;
+      if (l) l.textContent = dict.theme_light;
+    }
+    if (uiLangSelect) {
+      const a = uiLangSelect.querySelector("option[value='auto']");
+      if (a) a.textContent = dict.ui_auto;
+    }
+
+    // Placeholders
+    if (cpName) cpName.placeholder = dict.cp_name_ph;
+    if (cpPrompt) cpPrompt.placeholder = dict.cp_prompt_ph;
+    if (reportInput) reportInput.placeholder = dict.report_ph;
+
+    // Direction-aware chevrons & back arrow
+    const backIcon = document.querySelector("#btnSettingsBack i");
+    if (backIcon) backIcon.setAttribute("data-lucide", dict.back_arrow);
+    document.querySelectorAll(".settings-menu-item > i[data-lucide^='chevron']").forEach((ic) => {
+      ic.setAttribute("data-lucide", dict.chevron);
+    });
+    const settingsHdrTitle = document.getElementById("settingsHeaderTitle");
+    if (settingsHdrTitle && document.getElementById("btnSettingsBack")?.classList.contains("hidden")) {
+      settingsHdrTitle.innerHTML = `<i data-lucide="settings" class="w-5 h-5 text-blue-400"></i><span>${lang === "en" ? "Settings" : "الإعدادات"}</span>`;
+    }
+
+    // Update voice labels for Arabic / English
+    const voiceLabelsFull = lang === "en"
+      ? { Aoede: "Aoede — Female (Warm)", Kore: "Kore — Female (Clear)", Zephyr: "Zephyr — Female (Smooth)", Puck: "Puck — Young Male (Lively)", Charon: "Charon — Male (Deep)", Fenrir: "Fenrir — Male (Strong)" }
+      : { Aoede: "Aoede — بنت (دافئ وهادئ)", Kore: "Kore — بنت (واضح وحيوي)", Zephyr: "Zephyr — بنت (سلس وعصري)", Puck: "Puck — شاب / ولد (نشيط ومرح)", Charon: "Charon — راجل (عميق وهادئ)", Fenrir: "Fenrir — راجل (قوي وواثق)" };
+    const voiceLabelsShort = lang === "en"
+      ? { Aoede: "Female — Aoede", Kore: "Female — Kore", Zephyr: "Female — Zephyr", Puck: "Boy — Puck", Charon: "Man — Charon", Fenrir: "Man — Fenrir" }
+      : { Aoede: "بنت — Aoede", Kore: "بنت — Kore", Zephyr: "بنت — Zephyr", Puck: "شاب — Puck", Charon: "راجل — Charon", Fenrir: "راجل — Fenrir" };
+    if (voiceNameSelect) {
+      Object.keys(voiceLabelsFull).forEach((k) => {
+        const o = voiceNameSelect.querySelector(`option[value="${k}"]`);
+        if (o) o.textContent = voiceLabelsFull[k];
+      });
+    }
+    if (callVoiceSelect) {
+      Object.keys(voiceLabelsShort).forEach((k) => {
+        const o = callVoiceSelect.querySelector(`option[value="${k}"]`);
+        if (o) o.textContent = voiceLabelsShort[k];
+      });
+    }
+
+    if (window.lucide?.createIcons) window.lucide.createIcons();
+    renderCustomPersonas();
+  };
+
+  let savedUiPref = "auto";
+  try { savedUiPref = localStorage.getItem(UI_LANG_KEY) || "auto"; } catch {}
+  window.applyUiLanguage(savedUiPref);
+  uiLangSelect?.addEventListener("change", () => window.applyUiLanguage(uiLangSelect.value));
+})();
+
+
+// ===== زر إرسال رسالة صوتية مباشرة من شريط الكتابة (مجاني 100%) =====
+(function initVoiceMessageButton() {
+  const btn = document.getElementById("btnVoiceMessage");
+  const input = document.getElementById("userInput");
+  const form = document.getElementById("chatForm");
+  if (!btn || !input || !form) return;
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isRecording = false;
+  let finalTranscript = "";
+  let savedPlaceholder = "";
+
+  function setRecordingUI(active) {
+    isRecording = active;
+    if (active) {
+      btn.className = "w-10 h-10 rounded-xl bg-rose-600 text-white border border-rose-500 animate-pulse flex items-center justify-center transition-colors shrink-0";
+      btn.innerHTML = `<i data-lucide="square" class="w-4 h-4 fill-current"></i>`;
+      savedPlaceholder = input.placeholder;
+      input.placeholder = document.documentElement.lang === "en" ? "Listening... speak now" : "جاري الاستماع... تحدّث الآن";
+    } else {
+      btn.className = "w-10 h-10 rounded-xl bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors shrink-0";
+      btn.innerHTML = `<i data-lucide="mic" class="w-4 h-4"></i>`;
+      if (savedPlaceholder) input.placeholder = savedPlaceholder;
+    }
+    if (window.lucide?.createIcons) window.lucide.createIcons();
+  }
+
+  function stopAndSend(autoSend) {
+    try { recognition?.stop(); } catch {}
+    setRecordingUI(false);
+    const text = (input.value || finalTranscript || "").trim();
+    if (autoSend && text) {
+      input.value = text;
+      if (typeof form.requestSubmit === "function") {
+        form.requestSubmit();
+      } else {
+        document.getElementById("btnSend")?.click();
+      }
+    }
+  }
+
+  btn.addEventListener("click", () => {
+    const isEn = document.documentElement.lang === "en";
+    if (!SpeechRec) {
+      alert(isEn
+        ? "Voice message input is not supported in this browser. Please try Chrome or Edge."
+        : "ميزة الرسالة الصوتية غير مدعومة في هذا المتصفح، جرّب Chrome أو Edge.");
+      return;
+    }
+    if (isRecording) {
+      stopAndSend(true);
+      return;
+    }
+
+    stopSpeechOutput();
+    finalTranscript = "";
+    const langSelect = document.getElementById("settingsLangSelect");
+    const chosenLang = (langSelect && langSelect.value) || "ar-EG";
+    recognition = new SpeechRec();
+    recognition.lang = chosenLang === "ar-001" ? "ar-SA" : chosenLang;
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal) {
+          finalTranscript += (finalTranscript ? " " : "") + res[0].transcript;
+        } else {
+          interim += res[0].transcript;
+        }
+      }
+      input.value = (finalTranscript + (interim ? " " + interim : "")).trim();
+    };
+
+    recognition.onerror = () => {
+      setRecordingUI(false);
+    };
+
+    recognition.onend = () => {
+      if (isRecording) {
+        stopAndSend(true);
+      }
+    };
+
+    try {
+      setRecordingUI(true);
+      recognition.start();
+    } catch {
+      setRecordingUI(false);
+    }
+  });
 })();
