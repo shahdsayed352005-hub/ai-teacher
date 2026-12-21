@@ -3485,7 +3485,21 @@ applyUserGreeting();
       heroTitle.textContent = dict.hero_title_default;
     } else if (heroTitle && typeof getUserProfile === "function" && getUserProfile()) {
       const p = getUserProfile();
-      heroTitle.textContent = lang === "en" ? `Welcome back, ${p.name}` : `أهلًا يا ${p.name}`;
+      const WELCOME_BY_LANG = {
+        ar: `أهلًا يا ${p.name}`,
+        en: `Welcome back, ${p.name}`,
+        de: `Willkommen zurück, ${p.name}`,
+        fr: `Bon retour, ${p.name}`,
+        es: `¡Hola de nuevo, ${p.name}!`,
+        it: `Bentornato, ${p.name}`,
+        pt: `Bem-vindo de volta, ${p.name}`,
+        tr: `Tekrar hoş geldin, ${p.name}`,
+        ru: `С возвращением, ${p.name}`,
+        zh: `欢迎回来，${p.name}`,
+        ja: `おかえりなさい、${p.name}`,
+        ko: `다시 오신 것을 환영합니다, ${p.name}`
+      };
+      heroTitle.textContent = WELCOME_BY_LANG[lang] || WELCOME_BY_LANG.en;
     }
     const heroLinkLbl = document.getElementById("heroLinkAccountLabel");
     if (heroLinkLbl) heroLinkLbl.textContent = dict.hero_link_account;
