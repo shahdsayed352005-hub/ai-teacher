@@ -2280,12 +2280,7 @@ applyUserGreeting();
       desc: "استخدم console.log لطباعة كلمة: مرحبا",
       hint: "اكتب: console.log(\"مرحبا\");",
       starter: '// اطبع كلمة "مرحبا"\nconsole.log("");\n',
-      test: (code, logs) => {
-        const out = logs.join("\n").trim();
-        return out.includes("مرحبا")
-          ? { ok: true, msg: "ممتاز! الكود طبع رسالة الترحيب بنجاح." }
-          : { ok: false, msg: `الناتج غير مطابق. المتوقع يحتوي على «مرحبا»، والناتج الحالي: ${out || "(فارغ)"}` };
-      }
+      jsTest: `const __out = __logs.join("\\n").trim(); __out.includes("مرحبا") ? { ok: true, msg: "ممتاز! الكود طبع رسالة الترحيب بنجاح." } : { ok: false, msg: "الناتج غير مطابق. المتوقع يحتوي على «مرحبا»، والناتج الحالي: " + (__out || "(فارغ)") }`
     },
     {
       id: "js-add",
@@ -2295,14 +2290,7 @@ applyUserGreeting();
       desc: "أكمل الدالة add(a, b) بحيث تُرجع مجموع الرقمين a و b.",
       hint: "استخدم return a + b; داخل الدالة.",
       starter: "function add(a, b) {\n  // اكتب الحل هنا\n  \n}\n",
-      test: (code) => {
-        const fn = new Function(`${code}\nreturn typeof add === "function" ? add : null;`)();
-        if (!fn) return { ok: false, msg: "الدالة add غير موجودة أو اسمها مختلف." };
-        const t1 = fn(2, 3), t2 = fn(-1, 5), t3 = fn(0, 0);
-        return (t1 === 5 && t2 === 4 && t3 === 0)
-          ? { ok: true, msg: "إجابة صحيحة! جميع الاختبارات نجحت: add(2,3)=5, add(-1,5)=4." }
-          : { ok: false, msg: `النتيجة غير صحيحة: add(2,3) أعادت ${t1} (المتوقع 5).` };
-      }
+      jsTest: `typeof add !== "function" ? { ok: false, msg: "الدالة add غير موجودة أو اسمها مختلف." } : (add(2,3)===5 && add(-1,5)===4 && add(0,0)===0 ? { ok: true, msg: "إجابة صحيحة! جميع الاختبارات نجحت: add(2,3)=5, add(-1,5)=4." } : { ok: false, msg: "النتيجة غير صحيحة: add(2,3) أعادت " + add(2,3) + " (المتوقع 5)." })`
     },
     {
       id: "js-even",
@@ -2312,14 +2300,7 @@ applyUserGreeting();
       desc: "أكمل الدالة isEven(n) لترجع true إذا كان الرقم زوجيًا و false إذا كان فرديًا.",
       hint: "استخدم باقي القسمة: return n % 2 === 0;",
       starter: "function isEven(n) {\n  // اكتب الحل هنا\n  \n}\n",
-      test: (code) => {
-        const fn = new Function(`${code}\nreturn typeof isEven === "function" ? isEven : null;`)();
-        if (!fn) return { ok: false, msg: "الدالة isEven غير موجودة." };
-        const ok = fn(4) === true && fn(7) === false && fn(0) === true;
-        return ok
-          ? { ok: true, msg: "رائع! اختبارات isEven(4)=true, isEven(7)=false, isEven(0)=true نجحت." }
-          : { ok: false, msg: `النتيجة خاطئة: isEven(4)=${fn(4)}, isEven(7)=${fn(7)}.` };
-      }
+      jsTest: `typeof isEven !== "function" ? { ok: false, msg: "الدالة isEven غير موجودة." } : (isEven(4)===true && isEven(7)===false && isEven(0)===true ? { ok: true, msg: "رائع! اختبارات isEven(4)=true, isEven(7)=false, isEven(0)=true نجحت." } : { ok: false, msg: "النتيجة خاطئة: isEven(4)=" + isEven(4) + ", isEven(7)=" + isEven(7) })`
     },
     {
       id: "js-sum-array",
@@ -2329,14 +2310,7 @@ applyUserGreeting();
       desc: "أكمل الدالة sumArray(arr) لحساب وإرجاع مجموع كل الأرقام داخل المصفوفة.",
       hint: "يمكنك استخدام حلقة for أو arr.reduce((a, b) => a + b, 0).",
       starter: "function sumArray(arr) {\n  // اكتب الحل هنا\n  \n}\n",
-      test: (code) => {
-        const fn = new Function(`${code}\nreturn typeof sumArray === "function" ? sumArray : null;`)();
-        if (!fn) return { ok: false, msg: "الدالة sumArray غير موجودة." };
-        const t1 = fn([1, 2, 3, 4]), t2 = fn([10, -5]);
-        return (t1 === 10 && t2 === 5)
-          ? { ok: true, msg: "ممتاز! sumArray([1,2,3,4])=10 و sumArray([10,-5])=5." }
-          : { ok: false, msg: `النتيجة خاطئة: sumArray([1,2,3,4]) أعادت ${t1} (المتوقع 10).` };
-      }
+      jsTest: `typeof sumArray !== "function" ? { ok: false, msg: "الدالة sumArray غير موجودة." } : (sumArray([1,2,3,4])===10 && sumArray([10,-5])===5 ? { ok: true, msg: "ممتاز! sumArray([1,2,3,4])=10 و sumArray([10,-5])=5." } : { ok: false, msg: "النتيجة خاطئة: sumArray([1,2,3,4]) أعادت " + sumArray([1,2,3,4]) + " (المتوقع 10)." })`
     },
     {
       id: "js-reverse",
@@ -2346,14 +2320,7 @@ applyUserGreeting();
       desc: "أكمل الدالة reverseText(str) لتُرجع النص معكوسًا (مثال: 'abc' → 'cba').",
       hint: "استخدم: return str.split('').reverse().join('');",
       starter: "function reverseText(str) {\n  // اكتب الحل هنا\n  \n}\n",
-      test: (code) => {
-        const fn = new Function(`${code}\nreturn typeof reverseText === "function" ? reverseText : null;`)();
-        if (!fn) return { ok: false, msg: "الدالة reverseText غير موجودة." };
-        const t1 = fn("abc"), t2 = fn("ai");
-        return (t1 === "cba" && t2 === "ia")
-          ? { ok: true, msg: "أحسنت! reverseText('abc')='cba' و reverseText('ai')='ia'." }
-          : { ok: false, msg: `النتيجة خاطئة: reverseText('abc') أعادت ${t1} (المتوقع 'cba').` };
-      }
+      jsTest: `typeof reverseText !== "function" ? { ok: false, msg: "الدالة reverseText غير موجودة." } : (reverseText("abc")==="cba" && reverseText("ai")==="ia" ? { ok: true, msg: "أحسنت! reverseText('abc')='cba' و reverseText('ai')='ia'." } : { ok: false, msg: "النتيجة خاطئة: reverseText('abc') أعادت " + reverseText("abc") + " (المتوقع 'cba')." })`
     },
     {
       id: "html-button",
@@ -2529,10 +2496,78 @@ applyUserGreeting();
     tabPlayground?.classList.toggle("bg-zinc-900", isCh);
     tabPlayground?.classList.toggle("text-zinc-300", isCh);
     challengeBar?.classList.toggle("hidden", !isCh);
-    langBar?.classList.toggle("hidden", isCh);
+    langBar?.classList.remove("hidden");
     hideResult();
     if (isCh) loadSelectedChallenge();
     else if (editor) editor.value = FREE_STARTERS[langSelect?.value || "javascript"] || "";
+  }
+
+  function runJsInSandbox(code, testExpr) {
+    return new Promise((resolve) => {
+      const token = "codelab_" + Math.random().toString(36).slice(2);
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("sandbox", "allow-scripts");
+      iframe.style.display = "none";
+
+      let settled = false;
+      const cleanup = () => {
+        window.removeEventListener("message", onMessage);
+        clearTimeout(timer);
+        iframe.remove();
+      };
+
+      const onMessage = (ev) => {
+        if (ev.source !== iframe.contentWindow) return;
+        const d = ev.data;
+        if (!d || d.token !== token || settled) return;
+        settled = true;
+        cleanup();
+        resolve({ logs: d.logs || [], error: d.error || "", testResult: d.testResult || null });
+      };
+
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve({ logs: [], error: "تجاوز الكود مدة التشغيل المسموحة (3 ثوانٍ) — تحقق من وجود حلقة لا نهائية.", testResult: null });
+      }, 3000);
+
+      window.addEventListener("message", onMessage);
+
+      const safeCodeJson = JSON.stringify(code).replace(/</g, "\\u003c");
+      const safeTestJson = JSON.stringify(testExpr || "").replace(/</g, "\\u003c");
+      const safeTokenJson = JSON.stringify(token);
+
+      iframe.srcdoc = `<!DOCTYPE html><html><body><script>
+        (function() {
+          const __token = ${safeTokenJson};
+          const __logs = [];
+          const __fmt = (a) => {
+            try { return typeof a === "object" ? JSON.stringify(a) : String(a); }
+            catch { return String(a); }
+          };
+          const console = {
+            log: (...args) => __logs.push(args.map(__fmt).join(" ")),
+            warn: (...args) => __logs.push(args.map(__fmt).join(" ")),
+            error: (...args) => __logs.push("خطأ: " + args.map(__fmt).join(" "))
+          };
+          try {
+            const __userCode = ${safeCodeJson};
+            const __testExpr = ${safeTestJson};
+            let __testResult = null;
+            if (__testExpr) {
+              __testResult = eval(__userCode + "\n;(" + __testExpr + ")");
+            } else {
+              eval(__userCode);
+            }
+            parent.postMessage({ token: __token, logs: __logs, testResult: __testResult }, "*");
+          } catch (err) {
+            parent.postMessage({ token: __token, logs: __logs, error: String(err && err.message ? err.message : err) }, "*");
+          }
+        })();
+      <\/script></body></html>`;
+      document.body.appendChild(iframe);
+    });
   }
 
   async function runCode() {
@@ -2581,23 +2616,32 @@ applyUserGreeting();
     }
 
     if (lang === "javascript") {
-      const logs = [];
-      const fakeConsole = {
-        log: (...args) => logs.push(args.map((a) => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ")),
-        error: (...args) => logs.push("خطأ: " + args.map(String).join(" "))
-      };
+      if (runBtn) runBtn.disabled = true;
+      showResult(true, "جاري التشغيل داخل بيئة معزولة آمنة...", "", true);
       try {
-        const runner = new Function("console", code);
-        runner(fakeConsole);
-        if (ch) {
-          const res = ch.test(code, logs);
-          if (res.ok) { const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI(); }
-          showResult(res.ok, res.msg, logs.length ? "المخرجات:\n" + logs.join("\n") : "");
+        const payload = await runJsInSandbox(code, ch?.jsTest || "");
+        if (payload.error) {
+          showResult(false, "يوجد خطأ في الكود!", payload.error);
+        } else if (ch && payload.testResult) {
+          if (payload.testResult.ok) {
+            const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+          }
+          showResult(
+            payload.testResult.ok,
+            payload.testResult.msg,
+            payload.logs.length ? "المخرجات:\n" + payload.logs.join("\n") : ""
+          );
         } else {
-          showResult(true, "الكود سليم وتم تشغيله بدون أخطاء!", logs.length ? logs.join("\n") : "(تم التشغيل بنجاح بدون مخرجات console.log)");
+          showResult(
+            true,
+            "الكود سليم وتم تشغيله داخل بيئة معزولة آمنة!",
+            payload.logs.length ? payload.logs.join("\n") : "(تم التشغيل بنجاح بدون مخرجات console.log)"
+          );
         }
       } catch (err) {
-        showResult(false, "يوجد خطأ في الكود!", String(err?.message || err));
+        showResult(false, "تم إيقاف التشغيل أو حدث خطأ!", String(err?.message || err));
+      } finally {
+        if (runBtn) runBtn.disabled = false;
       }
       return;
     }
@@ -2635,8 +2679,19 @@ applyUserGreeting();
   tabPlayground?.addEventListener("click", () => setMode("playground"));
   challengeSelect?.addEventListener("change", loadSelectedChallenge);
   langSelect?.addEventListener("change", () => {
+    const picked = langSelect.value;
     hideResult();
-    if (editor) editor.value = FREE_STARTERS[langSelect.value] || "";
+    if (mode === "challenges") {
+      const match = CHALLENGES.find((c) => c.lang === picked);
+      if (match && challengeSelect) {
+        challengeSelect.value = match.id;
+        loadSelectedChallenge();
+        return;
+      }
+      setMode("playground");
+      if (langSelect) langSelect.value = picked;
+    }
+    if (editor) editor.value = FREE_STARTERS[picked] || "";
   });
   document.getElementById("btnCodeLabHint")?.addEventListener("click", () => hintEl?.classList.toggle("hidden"));
   document.getElementById("btnCodeLabReset")?.addEventListener("click", () => {
@@ -2662,6 +2717,25 @@ applyUserGreeting();
       input.dispatchEvent(new Event("input"));
       document.getElementById("btnSend")?.click();
     }
+  });
+
+  window.openCodeLabWithCode = function(lang, code) {
+    if (typeof closeDrawer === "function") closeDrawer();
+    document.getElementById("settingsModal")?.classList.add("hidden");
+    document.getElementById("canvasModal")?.classList.add("hidden");
+    refreshProgressUI();
+    setMode("playground");
+    if (langSelect && lang) langSelect.value = lang;
+    if (editor) editor.value = (code && code.trim()) ? code : (FREE_STARTERS[lang || "javascript"] || "");
+    modal.classList.remove("hidden");
+    if (window.lucide?.createIcons) window.lucide.createIcons();
+    if (code && code.trim()) runCode();
+  };
+
+  document.getElementById("btnCanvasRunCode")?.addEventListener("click", () => {
+    const cLang = document.getElementById("canvasLangSelect")?.value || "html";
+    const cCode = document.getElementById("canvasContentEditor")?.value || "";
+    window.openCodeLabWithCode(cLang, cCode);
   });
 
   refreshProgressUI();
