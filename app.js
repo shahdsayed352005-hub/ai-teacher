@@ -2206,6 +2206,7 @@ applyUserGreeting();
   }
 
   function openPanel(targetId) {
+    if (!targetId || !document.getElementById(targetId)) return;
     activeSettingsPanel = targetId;
     menuView?.classList.add("hidden");
     supportGroup?.classList.add("hidden");
@@ -2219,8 +2220,12 @@ applyUserGreeting();
   }
 
   menuItems.forEach((btn) => {
-    btn.addEventListener("click", () => openPanel(btn.dataset.settingsTarget));
+    const target = btn.dataset.settingsTarget;
+    if (!target) return;
+    btn.addEventListener("click", () => openPanel(target));
   });
+  document.getElementById("themeSelect")?.addEventListener("click", (e) => e.stopPropagation());
+  document.getElementById("uiLangSelect")?.addEventListener("click", (e) => e.stopPropagation());
   backBtn?.addEventListener("click", showMenu);
 
   // البحث المباشر في قائمة الإعدادات
@@ -2341,11 +2346,13 @@ applyUserGreeting();
   });
 
   // إعادة ضبط القائمة الرئيسية عند فتح الإعدادات
-  document.getElementById("btnOpenSettings")?.addEventListener("click", () => {
+  const resetAndShowSettingsMenu = () => {
     if (searchInput) searchInput.value = "";
     menuItems.forEach((b) => b.classList.remove("hidden"));
     showMenu();
-  });
+  };
+  document.getElementById("btnOpenSettings")?.addEventListener("click", resetAndShowSettingsMenu);
+  document.getElementById("btnOpenSettingsModal")?.addEventListener("click", resetAndShowSettingsMenu);
 })();
 
 
