@@ -633,10 +633,35 @@ const DIALECT_INSTRUCTIONS = {
   "ar-SA": "أجب باللهجة السعودية الخليجية المفهومة والواضحة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
   "ar-LB": "أجب باللهجة الشامية المفهومة والواضحة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
   "ar-MA": "أجب بلهجة مغاربية واضحة ومبسّطة ومفهومة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
+  "ar-IQ": "أجب باللهجة العراقية الواضحة والمفهومة، بأسلوب طبيعي وقصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
   "ar-001": "أجب باللغة العربية الفصحى السلسة والواضحة، بأسلوب قصير ومناسب لمكالمة صوتية، بدون رموز أو إيموجي أو تنسيق ماركداون.",
-  "en-US": "Reply in clear, natural conversational English suitable for a voice call. Keep it concise, with no emojis, symbols, or markdown formatting.",
-  "fr-FR": "Répondez en français clair et naturel adapté à un appel vocal. Soyez concis, sans emojis ni formatage markdown."
+  "en-US": "Reply in clear, natural American English suitable for a voice call. Keep it concise, with no emojis, symbols, or markdown formatting.",
+  "en-GB": "Reply in clear, natural British English suitable for a voice call. Keep it concise, with no emojis, symbols, or markdown formatting.",
+  "fr-FR": "Répondez en français clair et naturel adapté à un appel vocal. Soyez concis, sans emojis ni formatage markdown.",
+  "es-ES": "Responde en español claro y natural, breve y adecuado para una llamada de voz, sin emojis ni formato markdown.",
+  "de-DE": "Antworte in klarem, natürlichem Deutsch, kurz und passend für ein Sprachgespräch, ohne Emojis oder Markdown.",
+  "it-IT": "Rispondi in italiano chiaro e naturale, breve e adatto a una chiamata vocale, senza emoji né markdown.",
+  "pt-BR": "Responda em português claro e natural, curto e adequado para chamada de voz, sem emojis ou markdown.",
+  "tr-TR": "Sesli görüşmeye uygun, kısa, açık ve doğal Türkçe ile yanıt ver. Emoji veya markdown kullanma.",
+  "ru-RU": "Отвечай на понятном и естественном русском языке, кратко и удобно для голосового звонка, без эмодзи и markdown.",
+  "zh-CN": "请用清晰自然的简体中文简短回答，适合语音通话，不要使用表情符号或Markdown格式。",
+  "ja-JP": "音声通話に適した自然で分かりやすい日本語で簡潔に答えてください。絵文字やMarkdownは使わないでください。",
+  "ko-KR": "음성 통화에 어울리는 자연스럽고 명확한 한국어로 간결하게 답해주세요. 이모지와 마크다운은 사용하지 마세요."
 };
+
+const SPEECH_RATE_KEY = "ai_teacher_speech_rate_v1";
+function getSpeechRate() {
+  try {
+    const val = parseFloat(localStorage.getItem(SPEECH_RATE_KEY));
+    if (!Number.isNaN(val) && val >= 0.5 && val <= 1.8) return val;
+  } catch {}
+  return 0.97;
+}
+function saveSpeechRate(val) {
+  const clamped = Math.max(0.5, Math.min(1.8, Number(val) || 0.97));
+  try { localStorage.setItem(SPEECH_RATE_KEY, String(clamped)); } catch {}
+  return clamped;
+}
 
 let cachedVoices = [];
 if ("speechSynthesis" in window) {
@@ -724,7 +749,7 @@ function speakTextForCall(text, lang, onDone) {
     const utter = new SpeechSynthesisUtterance(chunks[idx++]);
     utter.lang = speechLang;
     if (voice) utter.voice = voice;
-    utter.rate = 0.97;
+    utter.rate = getSpeechRate();
     utter.pitch = 1.0;
     utter.onend = speakNext;
     utter.onerror = () => { if (onDone) onDone(); };
@@ -1858,6 +1883,7 @@ function updateAllAccountAvatars() {
 function applyUserGreeting() {
   const profile = getUserProfile();
   const titleEl = document.getElementById("welcomeHeroTitle");
+  const heroBtn = document.getElementById("btnHeroLinkAccount");
   const heroLabel = document.getElementById("heroLinkAccountLabel");
   const navLabel = document.getElementById("navAccountLabel");
   const navBadge = document.getElementById("navAccountBadge");
@@ -1866,13 +1892,15 @@ function applyUserGreeting() {
   if (profile) {
     const idx = pickNonRepeatingIndex("ai_teacher_last_headline_name_v1", WELCOME_HEADLINES_WITH_NAME.length);
     if (titleEl) titleEl.textContent = WELCOME_HEADLINES_WITH_NAME[idx](profile.name);
-    if (heroLabel) heroLabel.textContent = profile.email ? `${profile.name} • ${profile.email}` : profile.name;
+    if (heroBtn) heroBtn.classList.add("hidden");
+    if (heroLabel) heroLabel.textContent = profile.name;
     if (navLabel) navLabel.textContent = profile.name;
     if (navBadge) navBadge.classList.remove("hidden");
     if (logoutBtn) logoutBtn.classList.remove("hidden");
   } else {
     const idx = pickNonRepeatingIndex("ai_teacher_last_headline_anon_v1", WELCOME_HEADLINES_ANON.length);
     if (titleEl) titleEl.textContent = WELCOME_HEADLINES_ANON[idx];
+    if (heroBtn) heroBtn.classList.remove("hidden");
     if (heroLabel) heroLabel.textContent = "اربط بريدك الإلكتروني ليظهر ترحيب باسمك";
     if (navLabel) navLabel.textContent = "ربط الإيميل";
     if (navBadge) navBadge.classList.add("hidden");
@@ -1992,3 +2020,590 @@ document.getElementById("btnDrawerNewChat")?.addEventListener("click", () => {
 });
 
 applyUserGreeting();
+
+
+// ===== مركز الإعدادات الشامل والبحث السريع وسرعة النطق =====
+(function initSettingsHub() {
+  const menuView = document.getElementById("settingsMenuView");
+  const backBtn = document.getElementById("btnSettingsBack");
+  const headerTitle = document.getElementById("settingsHeaderTitle");
+  const searchInput = document.getElementById("settingsSearchInput");
+  const panels = Array.from(document.querySelectorAll(".settings-panel"));
+  const menuItems = Array.from(document.querySelectorAll(".settings-menu-item"));
+  const langSelect = document.getElementById("settingsLangSelect");
+  const callLang = document.getElementById("callLangSelect");
+  const rateSlider = document.getElementById("speechRateSlider");
+  const rateValue = document.getElementById("speechRateValue");
+  const ratePresets = Array.from(document.querySelectorAll(".rate-preset-btn"));
+
+  const SECTION_TITLES = {
+    "sec-general": "عام واللغة",
+    "sec-voice": "الصوت وسرعة الرد",
+    "sec-usage": "الاستخدام والحدود",
+    "sec-security": "الأمان وتسجيل الدخول",
+    "sec-canvas": "الأكواد والمعاينة (Canvas)",
+    "sec-storage": "التخزين والسجل والبيانات",
+    "sec-privacy": "مركز الخصوصية والسلامة"
+  };
+
+  function calcLocalStorageKB() {
+    try {
+      let bytes = 0;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        const v = localStorage.getItem(k) || "";
+        bytes += (k.length + v.length) * 2;
+      }
+      return (bytes / 1024).toFixed(1) + " KB";
+    } catch { return "0 KB"; }
+  }
+
+  function refreshSettingsStats() {
+    try {
+      const chats = typeof getSavedChats === "function" ? getSavedChats() : [];
+      const chatsEl = document.getElementById("statChatsCount");
+      if (chatsEl) chatsEl.textContent = String(chats.length);
+    } catch {}
+    try {
+      const notesRaw = JSON.parse(localStorage.getItem("ai_teacher_notes_v1") || "[]");
+      const notesEl = document.getElementById("statNotesCount");
+      if (notesEl) notesEl.textContent = String(Array.isArray(notesRaw) ? notesRaw.length : 0);
+    } catch {}
+    try {
+      const lessonsRaw = JSON.parse(localStorage.getItem("ai_teacher_learned_notes_v1") || "[]");
+      const lessonsEl = document.getElementById("statLessonsCount");
+      if (lessonsEl) lessonsEl.textContent = String(Array.isArray(lessonsRaw) ? lessonsRaw.length : 0);
+    } catch {}
+    const storageEl = document.getElementById("statStorageSize");
+    if (storageEl) storageEl.textContent = calcLocalStorageKB();
+
+    const acctEl = document.getElementById("settingsAccountState");
+    if (acctEl && typeof getUserProfile === "function") {
+      const p = getUserProfile();
+      acctEl.textContent = p ? p.name : "بدون تسجيل";
+      acctEl.className = p ? "text-[11px] text-emerald-400 font-semibold" : "text-[11px] text-zinc-400";
+    }
+  }
+
+  function showMenu() {
+    panels.forEach((p) => p.classList.add("hidden"));
+    menuView?.classList.remove("hidden");
+    backBtn?.classList.add("hidden");
+    if (headerTitle) {
+      headerTitle.innerHTML = `<i data-lucide="settings" class="w-5 h-5 text-blue-400"></i><span>الإعدادات</span>`;
+    }
+    if (window.lucide?.createIcons) window.lucide.createIcons();
+    refreshSettingsStats();
+  }
+
+  function openPanel(targetId) {
+    menuView?.classList.add("hidden");
+    panels.forEach((p) => p.classList.toggle("hidden", p.id !== targetId));
+    backBtn?.classList.remove("hidden");
+    if (headerTitle) {
+      headerTitle.textContent = SECTION_TITLES[targetId] || "الإعدادات";
+    }
+    refreshSettingsStats();
+  }
+
+  menuItems.forEach((btn) => {
+    btn.addEventListener("click", () => openPanel(btn.dataset.settingsTarget));
+  });
+  backBtn?.addEventListener("click", showMenu);
+
+  // البحث المباشر في قائمة الإعدادات
+  searchInput?.addEventListener("input", () => {
+    const q = searchInput.value.trim().toLowerCase();
+    if (q) showMenu();
+    menuItems.forEach((btn) => {
+      const hay = ((btn.textContent || "") + " " + (btn.dataset.search || "")).toLowerCase();
+      btn.classList.toggle("hidden", Boolean(q) && !hay.includes(q));
+    });
+  });
+
+  // مزامنة اللغة بين الإعدادات والمكالمة الصوتية
+  const savedLangKey = "ai_teacher_voice_lang_v1";
+  try {
+    const savedLang = localStorage.getItem(savedLangKey);
+    if (savedLang && DIALECT_INSTRUCTIONS[savedLang]) {
+      if (langSelect) langSelect.value = savedLang;
+      if (callLang) callLang.value = savedLang;
+    }
+  } catch {}
+  langSelect?.addEventListener("change", () => {
+    if (callLang) callLang.value = langSelect.value;
+    try { localStorage.setItem(savedLangKey, langSelect.value); } catch {}
+  });
+  callLang?.addEventListener("change", () => {
+    if (langSelect) langSelect.value = callLang.value;
+    try { localStorage.setItem(savedLangKey, callLang.value); } catch {}
+  });
+
+  // سرعة الرد الصوتي
+  function updateRateUI(rate) {
+    const r = saveSpeechRate(rate);
+    if (rateSlider) rateSlider.value = String(r);
+    if (rateValue) rateValue.textContent = `${r.toFixed(2).replace(/\.00$/, ".0")}x`;
+  }
+  updateRateUI(getSpeechRate());
+  rateSlider?.addEventListener("input", () => updateRateUI(rateSlider.value));
+  ratePresets.forEach((btn) => {
+    btn.addEventListener("click", () => updateRateUI(btn.dataset.rate));
+  });
+
+  // تجربة الصوت
+  const SAMPLE_PHRASES = {
+    "ar": "أهلًا بك! أنا معلمك الذكي AI Teacher، وهذه سرعة النطق المختارة.",
+    "en": "Hello! I am AI Teacher, and this is your selected speaking speed.",
+    "fr": "Bonjour! Je suis AI Teacher, voici votre vitesse de lecture.",
+    "es": "¡Hola! Soy AI Teacher, esta es tu velocidad de voz.",
+    "de": "Hallo! Ich bin AI Teacher, das ist deine gewählte Sprechgeschwindigkeit.",
+    "it": "Ciao! Sono AI Teacher, questa è la velocità scelta.",
+    "pt": "Olá! Eu sou AI Teacher, esta é a velocidade escolhida.",
+    "tr": "Merhaba! Ben AI Teacher, seçtiğin konuşma hızı budur.",
+    "ru": "Привет! Я AI Teacher, это выбранная скорость речи.",
+    "zh": "你好！我是 AI Teacher，这是你选择的语速。",
+    "ja": "こんにちは！AI Teacherです。これが選んだ読み上げ速度です。",
+    "ko": "안녕하세요! AI Teacher입니다. 선택하신 말하기 속도입니다."
+  };
+  document.getElementById("btnTestVoice")?.addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const lang = langSelect?.value || "ar-EG";
+    const base = lang.split("-")[0];
+    const phrase = SAMPLE_PHRASES[base] || SAMPLE_PHRASES.ar;
+    const utter = new SpeechSynthesisUtterance(phrase);
+    const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
+    utter.lang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
+    if (voice) utter.voice = voice;
+    utter.rate = getSpeechRate();
+    window.speechSynthesis.speak(utter);
+  });
+
+  // تجديد أسئلة الترحيب
+  document.getElementById("btnSettingsShufflePrompts")?.addEventListener("click", () => {
+    if (typeof randomizeWelcomePrompts === "function") randomizeWelcomePrompts();
+    if (typeof applyUserGreeting === "function") applyUserGreeting();
+    document.getElementById("settingsModal")?.classList.add("hidden");
+  });
+
+  // فتح نافذة الحساب
+  document.getElementById("btnSettingsOpenAccount")?.addEventListener("click", () => {
+    document.getElementById("settingsModal")?.classList.add("hidden");
+    if (typeof openAccountModal === "function") openAccountModal();
+  });
+
+  // تصدير البيانات
+  document.getElementById("btnExportAllData")?.addEventListener("click", () => {
+    try {
+      const dump = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k) dump[k] = localStorage.getItem(k);
+      }
+      const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ai-teacher-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {}
+  });
+
+  // مسح المحادثات فقط
+  document.getElementById("btnClearSavedChatsOnly")?.addEventListener("click", () => {
+    if (!confirm("هل تريد مسح جميع المحادثات المحفوظة؟")) return;
+    try { localStorage.removeItem("ai_teacher_saved_chats_v1"); } catch {}
+    if (typeof renderSavedChats === "function") renderSavedChats("");
+    refreshSettingsStats();
+  });
+
+  // مسح جميع البيانات المحلية
+  document.getElementById("btnWipeAllLocalData")?.addEventListener("click", () => {
+    if (!confirm("سيتم مسح جميع المحادثات والملاحظات والحساب والإعدادات المحلية. هل أنت متأكد؟")) return;
+    try { localStorage.clear(); } catch {}
+    location.reload();
+  });
+
+  // إعادة ضبط القائمة الرئيسية عند فتح الإعدادات
+  document.getElementById("btnOpenSettings")?.addEventListener("click", () => {
+    if (searchInput) searchInput.value = "";
+    menuItems.forEach((b) => b.classList.remove("hidden"));
+    showMenu();
+  });
+})();
+
+
+// ===== مختبر التدريب البرمجي واختبار الأكواد (صح / غلط) =====
+(function initCodeLab() {
+  const DONE_KEY = "ai_teacher_codelab_done_v1";
+  const modal = document.getElementById("codeLabModal");
+  if (!modal) return;
+
+  const CHALLENGES = [
+    {
+      id: "js-hello",
+      lang: "javascript",
+      title: "1. اطبع رسالة ترحيب",
+      level: "مبتدئ",
+      desc: "استخدم console.log لطباعة كلمة: مرحبا",
+      hint: "اكتب: console.log(\"مرحبا\");",
+      starter: '// اطبع كلمة "مرحبا"\nconsole.log("");\n',
+      test: (code, logs) => {
+        const out = logs.join("\n").trim();
+        return out.includes("مرحبا")
+          ? { ok: true, msg: "ممتاز! الكود طبع رسالة الترحيب بنجاح." }
+          : { ok: false, msg: `الناتج غير مطابق. المتوقع يحتوي على «مرحبا»، والناتج الحالي: ${out || "(فارغ)"}` };
+      }
+    },
+    {
+      id: "js-add",
+      lang: "javascript",
+      title: "2. دالة جمع رقمين",
+      level: "مبتدئ",
+      desc: "أكمل الدالة add(a, b) بحيث تُرجع مجموع الرقمين a و b.",
+      hint: "استخدم return a + b; داخل الدالة.",
+      starter: "function add(a, b) {\n  // اكتب الحل هنا\n  \n}\n",
+      test: (code) => {
+        const fn = new Function(`${code}\nreturn typeof add === "function" ? add : null;`)();
+        if (!fn) return { ok: false, msg: "الدالة add غير موجودة أو اسمها مختلف." };
+        const t1 = fn(2, 3), t2 = fn(-1, 5), t3 = fn(0, 0);
+        return (t1 === 5 && t2 === 4 && t3 === 0)
+          ? { ok: true, msg: "إجابة صحيحة! جميع الاختبارات نجحت: add(2,3)=5, add(-1,5)=4." }
+          : { ok: false, msg: `النتيجة غير صحيحة: add(2,3) أعادت ${t1} (المتوقع 5).` };
+      }
+    },
+    {
+      id: "js-even",
+      lang: "javascript",
+      title: "3. زوجي أم فردي؟",
+      level: "مبتدئ",
+      desc: "أكمل الدالة isEven(n) لترجع true إذا كان الرقم زوجيًا و false إذا كان فرديًا.",
+      hint: "استخدم باقي القسمة: return n % 2 === 0;",
+      starter: "function isEven(n) {\n  // اكتب الحل هنا\n  \n}\n",
+      test: (code) => {
+        const fn = new Function(`${code}\nreturn typeof isEven === "function" ? isEven : null;`)();
+        if (!fn) return { ok: false, msg: "الدالة isEven غير موجودة." };
+        const ok = fn(4) === true && fn(7) === false && fn(0) === true;
+        return ok
+          ? { ok: true, msg: "رائع! اختبارات isEven(4)=true, isEven(7)=false, isEven(0)=true نجحت." }
+          : { ok: false, msg: `النتيجة خاطئة: isEven(4)=${fn(4)}, isEven(7)=${fn(7)}.` };
+      }
+    },
+    {
+      id: "js-sum-array",
+      lang: "javascript",
+      title: "4. مجموع عناصر مصفوفة",
+      level: "متوسط",
+      desc: "أكمل الدالة sumArray(arr) لحساب وإرجاع مجموع كل الأرقام داخل المصفوفة.",
+      hint: "يمكنك استخدام حلقة for أو arr.reduce((a, b) => a + b, 0).",
+      starter: "function sumArray(arr) {\n  // اكتب الحل هنا\n  \n}\n",
+      test: (code) => {
+        const fn = new Function(`${code}\nreturn typeof sumArray === "function" ? sumArray : null;`)();
+        if (!fn) return { ok: false, msg: "الدالة sumArray غير موجودة." };
+        const t1 = fn([1, 2, 3, 4]), t2 = fn([10, -5]);
+        return (t1 === 10 && t2 === 5)
+          ? { ok: true, msg: "ممتاز! sumArray([1,2,3,4])=10 و sumArray([10,-5])=5." }
+          : { ok: false, msg: `النتيجة خاطئة: sumArray([1,2,3,4]) أعادت ${t1} (المتوقع 10).` };
+      }
+    },
+    {
+      id: "js-reverse",
+      lang: "javascript",
+      title: "5. عكس نص",
+      level: "متوسط",
+      desc: "أكمل الدالة reverseText(str) لتُرجع النص معكوسًا (مثال: 'abc' → 'cba').",
+      hint: "استخدم: return str.split('').reverse().join('');",
+      starter: "function reverseText(str) {\n  // اكتب الحل هنا\n  \n}\n",
+      test: (code) => {
+        const fn = new Function(`${code}\nreturn typeof reverseText === "function" ? reverseText : null;`)();
+        if (!fn) return { ok: false, msg: "الدالة reverseText غير موجودة." };
+        const t1 = fn("abc"), t2 = fn("ai");
+        return (t1 === "cba" && t2 === "ia")
+          ? { ok: true, msg: "أحسنت! reverseText('abc')='cba' و reverseText('ai')='ia'." }
+          : { ok: false, msg: `النتيجة خاطئة: reverseText('abc') أعادت ${t1} (المتوقع 'cba').` };
+      }
+    },
+    {
+      id: "html-button",
+      lang: "html",
+      title: "6. زر HTML ملوّن",
+      level: "مبتدئ",
+      desc: "اكتب كود HTML يحتوي على زر <button> مكتوب داخله «ابدأ الآن».",
+      hint: "مثال: <button style=\"background:#2563eb;color:#fff;padding:10px 20px;border:none;border-radius:8px;\">ابدأ الآن</button>",
+      starter: '<div style="text-align:center;padding:24px;font-family:sans-serif;">\n  <!-- أضف الزر هنا -->\n  \n</div>\n',
+      test: (code) => {
+        const doc = new DOMParser().parseFromString(code, "text/html");
+        const btns = Array.from(doc.querySelectorAll("button"));
+        const match = btns.find((b) => (b.textContent || "").includes("ابدأ الآن"));
+        return match
+          ? { ok: true, msg: "ممتاز! تم إنشاء زر «ابدأ الآن» بنجاح وظهر في المعاينة بالأسفل." }
+          : { ok: false, msg: "لم يتم العثور على وسم <button> يحتوي على النص «ابدأ الآن»." };
+      }
+    },
+    {
+      id: "py-add",
+      lang: "python",
+      title: "7. Python: دالة جمع رقمين",
+      level: "مبتدئ",
+      desc: "اكتب دالة بايثون باسم add(a, b) تُرجع مجموع الرقمين.",
+      hint: "تذكّر النقطتين (:) والمسافة البادئة:\ndef add(a, b):\n    return a + b",
+      starter: "def add(a, b):\n    # اكتب الحل هنا\n    pass\n",
+      test: (code) => {
+        const checks = checkPythonBasics(code);
+        if (!checks.ok) return checks;
+        const hasDef = /def\s+add\s*\(\s*\w+\s*,\s*\w+\s*\)\s*:/.test(code);
+        const hasRet = /return\s+.+\+.+/.test(code);
+        if (hasDef && hasRet) {
+          return { ok: true, msg: "صحيح! بنية دالة Python سليمة وتُرجع مجموع الرقمين. (للتشغيل الفعلي أو المراجعة العميقة اضغط «اسأل AI Teacher يصححه»)." };
+        }
+        return { ok: false, msg: "تأكد من تعريف الدالة def add(a, b): وإرجاع مجموع الرقمين باستخدام return a + b." };
+      }
+    },
+    {
+      id: "py-max",
+      lang: "python",
+      title: "8. Python: أكبر رقم",
+      level: "متوسط",
+      desc: "اكتب دالة max_num(a, b) تُرجع الرقم الأكبر بين a و b.",
+      hint: "يمكنك استخدام return max(a, b) أو جملة if a >= b: return a.",
+      starter: "def max_num(a, b):\n    # اكتب الحل هنا\n    pass\n",
+      test: (code) => {
+        const checks = checkPythonBasics(code);
+        if (!checks.ok) return checks;
+        const hasDef = /def\s+max_num\s*\(\s*\w+\s*,\s*\w+\s*\)\s*:/.test(code);
+        const hasLogic = /return\s+max\s*\(/.test(code) || (/if\s+.+/.test(code) && /return/.test(code));
+        if (hasDef && hasLogic) {
+          return { ok: true, msg: "صحيح! بنية دالة max_num سليمة. اضغط «اسأل AI Teacher يصححه» لو تحب اختبارها وشرحها بالتفصيل." };
+        }
+        return { ok: false, msg: "تأكد من تعريف def max_num(a, b): واستخدام if/else أو max(a, b) مع return." };
+      }
+    }
+  ];
+
+  const FREE_STARTERS = {
+    javascript: '// اكتب أي كود JavaScript هنا وجرّبه فورًا\nconst name = "AI Teacher";\nconsole.log("أهلًا من " + name);\n',
+    html: '<div style="text-align:center;padding:24px;font-family:sans-serif;direction:rtl;">\n  <h2 style="color:#2563eb;">أهلًا بك!</h2>\n  <p>عدّل الكود وشاهد النتيجة فورًا.</p>\n</div>\n',
+    python: '# اكتب كود Python هنا للفحص الأساسي أو المراجعة مع AI Teacher\ndef greet(name):\n    return f"مرحبا {name}"\n\nprint(greet("شهد"))\n'
+  };
+
+  function checkPythonBasics(code) {
+    const trimmed = code.trim();
+    if (!trimmed) return { ok: false, msg: "المحرر فارغ، اكتب كود Python أولًا." };
+    const opens = (code.match(/\(/g) || []).length;
+    const closes = (code.match(/\)/g) || []).length;
+    if (opens !== closes) return { ok: false, msg: "خطأ في الأقواس: عدد الأقواس المفتوحة لا يساوي المغلقة." };
+    if (/^\s*(def|if|elif|else|for|while|class)\b.*[^:\s]\s*$/m.test(code)) {
+      return { ok: false, msg: "خطأ صياغي: نسيت النقطتين (:) في نهاية سطر def / if / for." };
+    }
+    return { ok: true, msg: "بنية Python الأساسية سليمة (الأقواس والنقطتان مضبوطة). اضغط «اسأل AI Teacher يصححه» للتشغيل التحليلي الكامل." };
+  }
+
+  function getDoneSet() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(DONE_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch { return new Set(); }
+  }
+  function saveDoneSet(set) {
+    try { localStorage.setItem(DONE_KEY, JSON.stringify(Array.from(set))); } catch {}
+  }
+
+  let mode = "challenges"; // "challenges" | "playground"
+  const tabChallenges = document.getElementById("tabCodeLabChallenges");
+  const tabPlayground = document.getElementById("tabCodeLabPlayground");
+  const challengeBar = document.getElementById("codeLabChallengeBar");
+  const langBar = document.getElementById("codeLabLangBar");
+  const challengeSelect = document.getElementById("codeLabChallengeSelect");
+  const langSelect = document.getElementById("codeLabLangSelect");
+  const titleEl = document.getElementById("codeLabChallengeTitle");
+  const metaEl = document.getElementById("codeLabChallengeMeta");
+  const descEl = document.getElementById("codeLabChallengeDesc");
+  const hintEl = document.getElementById("codeLabHintText");
+  const editor = document.getElementById("codeLabEditor");
+  const resultBox = document.getElementById("codeLabResultBox");
+  const resultStatus = document.getElementById("codeLabResultStatus");
+  const resultOutput = document.getElementById("codeLabResultOutput");
+  const previewWrap = document.getElementById("codeLabPreviewWrap");
+  const previewFrame = document.getElementById("codeLabPreviewFrame");
+  const progressBadge = document.getElementById("codeLabProgressBadge");
+  const navBadge = document.getElementById("navCodeLabProgress");
+
+  function refreshProgressUI() {
+    const done = getDoneSet();
+    const txt = `${done.size} / ${CHALLENGES.length}`;
+    if (progressBadge) progressBadge.textContent = txt;
+    if (navBadge) navBadge.textContent = `${done.size}/${CHALLENGES.length}`;
+    if (challengeSelect) {
+      const curVal = challengeSelect.value;
+      challengeSelect.innerHTML = CHALLENGES.map((c) => {
+        const mark = done.has(c.id) ? "✅ " : "";
+        return `<option value="${c.id}">${mark}${c.title} (${c.lang.toUpperCase()})</option>`;
+      }).join("");
+      if (curVal && CHALLENGES.some((c) => c.id === curVal)) challengeSelect.value = curVal;
+    }
+  }
+
+  function showResult(ok, statusMsg, outputText = "") {
+    if (!resultBox || !resultStatus || !resultOutput) return;
+    resultBox.classList.remove("hidden", "bg-emerald-950/60", "border-emerald-700/60", "bg-rose-950/60", "border-rose-700/60");
+    if (ok) {
+      resultBox.classList.add("bg-emerald-950/60", "border-emerald-700/60");
+      resultStatus.className = "font-bold text-sm text-emerald-300";
+      resultStatus.textContent = "✅ " + statusMsg;
+    } else {
+      resultBox.classList.add("bg-rose-950/60", "border-rose-700/60");
+      resultStatus.className = "font-bold text-sm text-rose-300";
+      resultStatus.textContent = "❌ " + statusMsg;
+    }
+    if (outputText) {
+      resultOutput.textContent = outputText;
+      resultOutput.classList.remove("hidden");
+    } else {
+      resultOutput.classList.add("hidden");
+    }
+  }
+
+  function hideResult() {
+    resultBox?.classList.add("hidden");
+    previewWrap?.classList.add("hidden");
+  }
+
+  function loadSelectedChallenge() {
+    const ch = CHALLENGES.find((c) => c.id === challengeSelect?.value) || CHALLENGES[0];
+    if (titleEl) titleEl.textContent = ch.title;
+    if (metaEl) metaEl.textContent = `${ch.level} • ${ch.lang.toUpperCase()}`;
+    if (descEl) descEl.textContent = ch.desc;
+    if (hintEl) { hintEl.textContent = "تلميح: " + ch.hint; hintEl.classList.add("hidden"); }
+    if (editor) editor.value = ch.starter;
+    hideResult();
+  }
+
+  function setMode(newMode) {
+    mode = newMode;
+    const isCh = mode === "challenges";
+    tabChallenges?.classList.toggle("bg-indigo-600", isCh);
+    tabChallenges?.classList.toggle("text-white", isCh);
+    tabChallenges?.classList.toggle("bg-zinc-900", !isCh);
+    tabChallenges?.classList.toggle("text-zinc-300", !isCh);
+    tabPlayground?.classList.toggle("bg-indigo-600", !isCh);
+    tabPlayground?.classList.toggle("text-white", !isCh);
+    tabPlayground?.classList.toggle("bg-zinc-900", isCh);
+    tabPlayground?.classList.toggle("text-zinc-300", isCh);
+    challengeBar?.classList.toggle("hidden", !isCh);
+    langBar?.classList.toggle("hidden", isCh);
+    hideResult();
+    if (isCh) loadSelectedChallenge();
+    else if (editor) editor.value = FREE_STARTERS[langSelect?.value || "javascript"] || "";
+  }
+
+  function runCode() {
+    const code = editor?.value || "";
+    const ch = mode === "challenges" ? (CHALLENGES.find((c) => c.id === challengeSelect?.value) || CHALLENGES[0]) : null;
+    const lang = ch ? ch.lang : (langSelect?.value || "javascript");
+    previewWrap?.classList.add("hidden");
+
+    if (lang === "html") {
+      if (previewFrame && previewWrap) {
+        previewFrame.srcdoc = code;
+        previewWrap.classList.remove("hidden");
+      }
+      if (ch) {
+        const res = ch.test(code);
+        if (res.ok) {
+          const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+        }
+        showResult(res.ok, res.msg);
+      } else {
+        showResult(true, "تم عرض كود HTML/CSS في المعاينة المباشرة بالأسفل.");
+      }
+      return;
+    }
+
+    if (lang === "python") {
+      const res = ch ? ch.test(code) : checkPythonBasics(code);
+      if (ch && res.ok) {
+        const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+      }
+      showResult(res.ok, res.msg);
+      return;
+    }
+
+    // JavaScript real execution in sandboxed try/catch
+    const logs = [];
+    const fakeConsole = {
+      log: (...args) => logs.push(args.map((a) => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ")),
+      error: (...args) => logs.push("خطأ: " + args.map(String).join(" "))
+    };
+    try {
+      const runner = new Function("console", code);
+      runner(fakeConsole);
+      if (ch) {
+        const res = ch.test(code, logs);
+        if (res.ok) {
+          const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+        }
+        showResult(res.ok, res.msg, logs.length ? "المخرجات:\n" + logs.join("\n") : "");
+      } else {
+        showResult(true, "الكود سليم وتم تشغيله بدون أخطاء!", logs.length ? logs.join("\n") : "(تم التشغيل بنجاح بدون مخرجات console.log)");
+      }
+    } catch (err) {
+      showResult(false, "يوجد خطأ في الكود!", String(err?.message || err));
+    }
+  }
+
+  function openCodeLab() {
+    if (typeof closeDrawer === "function") closeDrawer();
+    document.getElementById("settingsModal")?.classList.add("hidden");
+    refreshProgressUI();
+    modal.classList.remove("hidden");
+    if (window.lucide?.createIcons) window.lucide.createIcons();
+    if (!editor?.value) setMode("challenges");
+  }
+
+  function closeCodeLab() {
+    modal.classList.add("hidden");
+  }
+
+  document.getElementById("navOpenCodeLab")?.addEventListener("click", openCodeLab);
+  document.getElementById("btnSettingsOpenCodeLab")?.addEventListener("click", openCodeLab);
+  document.getElementById("btnCloseCodeLab")?.addEventListener("click", closeCodeLab);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeCodeLab(); });
+
+  tabChallenges?.addEventListener("click", () => setMode("challenges"));
+  tabPlayground?.addEventListener("click", () => setMode("playground"));
+  challengeSelect?.addEventListener("change", loadSelectedChallenge);
+  langSelect?.addEventListener("change", () => {
+    hideResult();
+    if (editor) editor.value = FREE_STARTERS[langSelect.value] || "";
+  });
+  document.getElementById("btnCodeLabHint")?.addEventListener("click", () => hintEl?.classList.toggle("hidden"));
+  document.getElementById("btnCodeLabReset")?.addEventListener("click", () => {
+    if (mode === "challenges") loadSelectedChallenge();
+    else if (editor) editor.value = FREE_STARTERS[langSelect?.value || "javascript"] || "";
+    hideResult();
+  });
+  document.getElementById("btnCodeLabRun")?.addEventListener("click", runCode);
+
+  document.getElementById("btnCodeLabAskAI")?.addEventListener("click", () => {
+    const code = (editor?.value || "").trim();
+    if (!code) return;
+    const ch = mode === "challenges" ? CHALLENGES.find((c) => c.id === challengeSelect?.value) : null;
+    const lang = ch ? ch.lang : (langSelect?.value || "javascript");
+    const prompt = ch
+      ? `راجع كودي التالي في تحدي «${ch.title}» بلغة ${lang} وقولي هل هو صح أم فيه خطأ، واشرحلي السبب ببساطة:\n\`\`\`${lang}\n${code}\n\`\`\``
+      : `راجع وصحح الكود التالي بلغة ${lang} وقولي هل فيه أي خطأ أو تحسين مقترح:\n\`\`\`${lang}\n${code}\n\`\`\``;
+    closeCodeLab();
+    const input = document.getElementById("messageInput");
+    if (input) {
+      input.value = prompt;
+      input.focus();
+      input.dispatchEvent(new Event("input"));
+      document.getElementById("btnSend")?.click();
+    }
+  });
+
+  refreshProgressUI();
+  setMode("challenges");
+})();

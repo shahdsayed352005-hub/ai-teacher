@@ -268,6 +268,13 @@
           <i data-lucide="image" class="w-5 h-5 text-zinc-400"></i>
           <span>الصور</span>
         </button>
+        <button id="navOpenCodeLab" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
+          <span class="flex items-center gap-3.5">
+            <i data-lucide="code-2" class="w-5 h-5 text-indigo-400"></i>
+            <span>مختبر التدريب البرمجي</span>
+          </span>
+          <span id="navCodeLabProgress" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">0/8</span>
+        </button>
         <button id="navOpenRating" type="button" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-zinc-200 hover:bg-zinc-900 transition-colors text-sm font-medium">
           <i data-lucide="star" class="w-5 h-5 text-amber-400"></i>
           <span>تقييم البرنامج</span>
@@ -313,75 +320,284 @@
     </div>
   </aside>
 
-  <!-- نافذة الإعدادات الأساسية المختصرة (بدون زحمة المطور) -->
-  <div id="settingsModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-      <div class="px-5 py-4 border-b border-zinc-900 flex items-center justify-between">
-        <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
-          <span>الإعدادات</span>
-        </h3>
+  <!-- مركز الإعدادات الشامل (بتصميم داكن منظم مع بحث سريع) -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <!-- الهيدر -->
+      <div class="px-5 py-3.5 border-b border-zinc-900 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <button id="btnSettingsBack" type="button" class="hidden w-8 h-8 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-200 flex items-center justify-center" aria-label="رجوع">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+          <h3 id="settingsHeaderTitle" class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="settings" class="w-5 h-5 text-blue-400"></i>
+            <span>الإعدادات</span>
+          </h3>
+        </div>
         <button id="btnCloseSettingsModal" type="button" aria-label="إغلاق" class="w-8 h-8 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-5 space-y-4">
-        <!-- الشخصية -->
-        <div class="space-y-1.5">
-          <label for="personaPreset" class="text-xs font-semibold text-zinc-400">شخصية المساعد</label>
-          <select id="personaPreset" class="w-full text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <option value="default" selected>AI Teacher (مساعد شامل)</option>
-            <option value="teacher">معلم ذكاء اصطناعي</option>
-            <option value="academy">مساعد أكاديمية</option>
-            <option value="support">دعم فني رسمي</option>
-            <option value="pirate">قبطان مرح</option>
-          </select>
-        </div>
-
-        <!-- تعليمات النظام -->
-        <div class="space-y-1.5">
-          <label for="systemPromptInput" class="text-xs font-semibold text-zinc-400">تعليمات الأسلوب</label>
-          <textarea
-            id="systemPromptInput"
-            rows="3"
-            class="w-full text-xs sm:text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
-          >أنت مساعد ذكي ودود وعملي باسم AI Teacher. قدّم إجابات مباشرة ومنظمة بنقاط واضحة وأمثلة برمجية عند الحاجة، واذكر بصراحة إذا لم تكن متأكدًا من معلومة.</textarea>
-        </div>
-
-        <!-- التعلّم من الأخطاء والملاحظات المحفوظة -->
-        <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
-              <i data-lucide="brain" class="w-3.5 h-3.5 text-amber-400"></i>
-              <span>دروس التعلّم من الأخطاء</span>
+      <!-- المحتوى -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-3">
+        <!-- القائمة الرئيسية -->
+        <div id="settingsMenuView" class="rounded-2xl bg-zinc-900/90 border border-zinc-800 divide-y divide-zinc-800/80 overflow-hidden">
+          <button type="button" data-settings-target="sec-general" data-search="عام شخصية تعليمات لغة لهجة ترحيب اخطاء تعلم" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="settings" class="w-4 h-4 text-zinc-300"></i>
+              <span>عام واللغة</span>
             </span>
-            <button id="btnClearLearnedNotes" type="button" class="text-[11px] text-rose-400 hover:underline">مسح الكل</button>
-          </div>
-          <p class="text-[11px] text-zinc-400 leading-relaxed">أي ملاحظة تكتبها هنا أو في تقييم (1–3 نجوم) يحفظها AI Teacher ليتجنب تكرار الخطأ معك:</p>
-          <div class="flex gap-1.5">
-            <input id="learnedNoteInput" type="text" placeholder="مثال: اشرح بالعربي المبسط فقط..." class="flex-1 min-w-0 text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400/60" />
-            <button id="btnAddLearnedNote" type="button" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold shrink-0">حفظ</button>
-          </div>
-          <div id="learnedNotesList" class="space-y-1.5 max-h-28 overflow-y-auto"></div>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
+          <button type="button" data-settings-target="sec-voice" data-search="صوت نطق سرعة لهجات لغات مكالمة" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="audio-lines" class="w-4 h-4 text-blue-400"></i>
+              <span>الصوت وسرعة الرد</span>
+            </span>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
+          <button type="button" data-settings-target="sec-usage" data-search="استخدام حدود عداد طلبات محادثات ملاحظات" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
+              <span>الاستخدام والحدود</span>
+            </span>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
+          <button type="button" data-settings-target="sec-security" data-search="امان حماية حساب تسجيل دخول بريد صورة اتصال خادم" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="lock" class="w-4 h-4 text-amber-400"></i>
+              <span>الأمان وتسجيل الدخول</span>
+            </span>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
+          <button type="button" data-settings-target="sec-canvas" data-search="اكواد معاينة canvas برمجة iframe" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="code-2" class="w-4 h-4 text-indigo-400"></i>
+              <span>الأكواد والمعاينة (Canvas)</span>
+            </span>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
+          <button type="button" data-settings-target="sec-storage" data-search="تخزين سجل بيانات تصدير مسح حذف localstorage" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="hard-drive" class="w-4 h-4 text-cyan-400"></i>
+              <span>التخزين والسجل والبيانات</span>
+            </span>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
+          <button type="button" data-settings-target="sec-privacy" data-search="خصوصية سلامة رفاهية امان بيانات مفتاح" class="settings-menu-item w-full px-4 py-3.5 flex items-center justify-between hover:bg-zinc-800/70 transition-colors text-right">
+            <span class="flex items-center gap-3 text-sm font-medium text-zinc-100">
+              <i data-lucide="shield-check" class="w-4 h-4 text-violet-400"></i>
+              <span>مركز الخصوصية والسلامة</span>
+            </span>
+            <i data-lucide="chevron-left" class="w-4 h-4 text-zinc-500"></i>
+          </button>
         </div>
 
-        <!-- الاتصال (يُخفى المفتاح تلقائيًا عند الرفع على Render) -->
-        <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-zinc-200">حالة الاتصال</span>
-            <span id="apiModeLabel" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold">محاكاة محلية</span>
+        <!-- 1. عام واللغة -->
+        <div id="sec-general" class="settings-panel hidden space-y-4">
+          <div class="space-y-1.5">
+            <label for="personaPreset" class="text-xs font-semibold text-zinc-400">شخصية المساعد</label>
+            <select id="personaPreset" class="w-full text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="default" selected>AI Teacher (مساعد شامل)</option>
+              <option value="teacher">معلم ذكاء اصطناعي</option>
+              <option value="academy">مساعد أكاديمية</option>
+              <option value="support">دعم فني رسمي</option>
+              <option value="pirate">قبطان مرح</option>
+            </select>
           </div>
-          <label class="inline-flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
-            <input id="useProxyToggle" type="checkbox" class="rounded text-blue-500 focus:ring-blue-500 bg-zinc-950 border-zinc-700" />
-            <span>استخدام الخادم الآمن</span>
-          </label>
-          <input
-            id="apiKeyInput"
-            type="password"
-            placeholder="الصق مفتاح API (للتجربة المحلية فقط)..."
-            class="w-full text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 placeholder-zinc-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-          />
+
+          <div class="space-y-1.5">
+            <label for="systemPromptInput" class="text-xs font-semibold text-zinc-400">تعليمات الأسلوب</label>
+            <textarea
+              id="systemPromptInput"
+              rows="3"
+              class="w-full text-xs sm:text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-2xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
+            >أنت مساعد ذكي ودود وعملي باسم AI Teacher. قدّم إجابات مباشرة ومنظمة بنقاط واضحة وأمثلة برمجية عند الحاجة، واذكر بصراحة إذا لم تكن متأكدًا من معلومة.</textarea>
+          </div>
+
+          <button id="btnSettingsShufflePrompts" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-blue-300 flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+            <span>تجديد أسئلة الترحيب المقترحة الآن</span>
+          </button>
+
+          <!-- التعلّم من الأخطاء -->
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+                <i data-lucide="brain" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>دروس التعلّم من الأخطاء</span>
+              </span>
+              <button id="btnClearLearnedNotes" type="button" class="text-[11px] text-rose-400 hover:underline">مسح الكل</button>
+            </div>
+            <p class="text-[11px] text-zinc-400 leading-relaxed">أي ملاحظة تكتبها هنا أو في تقييم (1–3 نجوم) يحفظها AI Teacher ليتجنب تكرار الخطأ معك:</p>
+            <div class="flex gap-1.5">
+              <input id="learnedNoteInput" type="text" placeholder="مثال: اشرح بالعربي المبسط فقط..." class="flex-1 min-w-0 text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400/60" />
+              <button id="btnAddLearnedNote" type="button" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold shrink-0">حفظ</button>
+            </div>
+            <div id="learnedNotesList" class="space-y-1.5 max-h-28 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <!-- 2. الصوت وسرعة الرد -->
+        <div id="sec-voice" class="settings-panel hidden space-y-4">
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
+            <label for="settingsLangSelect" class="block text-xs font-semibold text-zinc-200">لغة / لهجة النطق والرد الصوتي (18 لغة ولهجة)</label>
+            <select id="settingsLangSelect" class="w-full text-sm bg-zinc-950 border border-zinc-800 text-zinc-100 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <option value="ar-EG" selected>مصري</option>
+        <option value="ar-SA">سعودي / خليجي</option>
+        <option value="ar-LB">شامي</option>
+        <option value="ar-MA">مغاربي</option>
+        <option value="ar-IQ">عراقي</option>
+        <option value="ar-001">فصحى</option>
+        <option value="en-US">English (US)</option>
+        <option value="en-GB">English (UK)</option>
+        <option value="fr-FR">Français</option>
+        <option value="es-ES">Español</option>
+        <option value="de-DE">Deutsch</option>
+        <option value="it-IT">Italiano</option>
+        <option value="pt-BR">Português</option>
+        <option value="tr-TR">Türkçe</option>
+        <option value="ru-RU">Русский</option>
+        <option value="zh-CN">中文</option>
+        <option value="ja-JP">日本語</option>
+        <option value="ko-KR">한국어</option>
+            </select>
+            <p class="text-[11px] text-zinc-400">يتم مزامنة الاختيار تلقائيًا مع مكالمات الصوت والفيديو.</p>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <label for="speechRateSlider" class="text-xs font-semibold text-zinc-200">سرعة الرد الصوتي</label>
+              <span id="speechRateValue" class="text-xs font-bold text-blue-400 bg-blue-500/15 px-2.5 py-0.5 rounded-full" dir="ltr">0.97x</span>
+            </div>
+            <input id="speechRateSlider" type="range" min="0.5" max="1.8" step="0.05" value="0.97" class="w-full accent-blue-500 cursor-pointer" />
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-rate="0.75" class="rate-preset-btn py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 font-medium">بطيء</button>
+              <button type="button" data-rate="1.0" class="rate-preset-btn py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 font-medium">طبيعي</button>
+              <button type="button" data-rate="1.25" class="rate-preset-btn py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 font-medium">سريع</button>
+              <button type="button" data-rate="1.5" class="rate-preset-btn py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 font-medium">سريع جدًا</button>
+            </div>
+            <button id="btnTestVoice" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+              <span>تجربة الصوت بالسرعة المختارة</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. الاستخدام والحدود -->
+        <div id="sec-usage" class="settings-panel hidden space-y-3">
+          <div class="grid grid-cols-3 gap-2">
+            <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-center">
+              <div id="statChatsCount" class="text-lg font-bold text-white">0</div>
+              <div class="text-[11px] text-zinc-400">محادثة محفوظة</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-center">
+              <div id="statNotesCount" class="text-lg font-bold text-white">0</div>
+              <div class="text-[11px] text-zinc-400">ملاحظة</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-center">
+              <div id="statLessonsCount" class="text-lg font-bold text-white">0</div>
+              <div class="text-[11px] text-zinc-400">درس تعلّم</div>
+            </div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2 text-xs text-zinc-300">
+            <div class="font-semibold text-white mb-1">حدود الاستخدام والحماية الحالية:</div>
+            <div class="flex justify-between"><span>طلبات المحادثة</span><span class="text-emerald-400 font-semibold">20 طلب / دقيقة</span></div>
+            <div class="flex justify-between"><span>إرسال التقييمات</span><span class="text-emerald-400 font-semibold">10 طلبات / دقيقة</span></div>
+            <div class="flex justify-between"><span>الحد الأقصى لمكالمة الفيديو</span><span class="text-blue-400 font-semibold">120 ثانية</span></div>
+            <div class="flex justify-between"><span>الحد الأقصى لطول الرد</span><span class="text-blue-400 font-semibold">4096 رمز</span></div>
+          </div>
+        </div>
+
+        <!-- 4. الأمان وتسجيل الدخول -->
+        <div id="sec-security" class="settings-panel hidden space-y-3">
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-zinc-200">الحساب الاختياري</span>
+              <span id="settingsAccountState" class="text-[11px] text-zinc-400">بدون تسجيل</span>
+            </div>
+            <button id="btnSettingsOpenAccount" type="button" class="w-full py-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-xs font-semibold transition-colors">
+              إدارة الاسم والبريد وصورة البروفايل
+            </button>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2 text-xs">
+            <div class="font-semibold text-white mb-1">طبقات الحماية المفعّلة:</div>
+            <div class="flex justify-between text-zinc-300"><span>التشفير HTTPS / HSTS</span><span class="text-emerald-400">مفعّل</span></div>
+            <div class="flex justify-between text-zinc-300"><span>منع التضمين (X-Frame-Options)</span><span class="text-emerald-400">DENY</span></div>
+            <div class="flex justify-between text-zinc-300"><span>فحص مصدر الطلب (Origin)</span><span class="text-emerald-400">مفعّل</span></div>
+            <div class="flex justify-between text-zinc-300"><span>حماية مفتاح الخادم</span><span class="text-emerald-400">سري بالخادم</span></div>
+            <div class="flex justify-between text-zinc-300"><span>تخزين مؤقت للـ API</span><span class="text-emerald-400">no-store</span></div>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-zinc-200">حالة الاتصال</span>
+              <span id="apiModeLabel" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold">محاكاة محلية</span>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
+              <input id="useProxyToggle" type="checkbox" class="rounded text-blue-500 focus:ring-blue-500 bg-zinc-950 border-zinc-700" />
+              <span>استخدام الخادم الآمن</span>
+            </label>
+            <input
+              id="apiKeyInput"
+              type="password"
+              placeholder="الصق مفتاح API (للتجربة المحلية فقط)..."
+              class="w-full text-xs bg-zinc-950 border border-zinc-800 text-zinc-100 placeholder-zinc-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+            />
+          </div>
+        </div>
+
+        <!-- 5. الأكواد والمعاينة -->
+        <div id="sec-canvas" class="settings-panel hidden space-y-3">
+          <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-3 text-xs text-zinc-300 leading-relaxed">
+            <div class="font-semibold text-white text-sm">معاينة الأكواد المعزولة (Canvas)</div>
+            <p>عندما يكتب لك <strong>AI Teacher</strong> صفحة HTML أو كودًا برمجيًا، يمكنك فتحه مباشرة في نافذة المعاينة الجانبية داخل إطار معزول (<span dir="ltr">Sandboxed iframe</span>) مع أزرار النسخ والتنزيل.</p>
+            <button id="btnSettingsOpenCodeLab" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors">
+              <i data-lucide="code-2" class="w-4 h-4"></i>
+              <span>فتح مختبر التدريب البرمجي</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 6. التخزين والسجل والبيانات -->
+        <div id="sec-storage" class="settings-panel hidden space-y-3">
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-between text-xs">
+            <span class="text-zinc-300">المساحة المستخدمة على جهازك</span>
+            <span id="statStorageSize" class="font-bold text-cyan-400" dir="ltr">0 KB</span>
+          </div>
+          <button id="btnExportAllData" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-100 flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="download" class="w-4 h-4 text-cyan-400"></i>
+            <span>تصدير المحادثات والبيانات (JSON)</span>
+          </button>
+          <button id="btnClearSavedChatsOnly" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-300 flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span>مسح المحادثات المحفوظة فقط</span>
+          </button>
+          <button id="btnWipeAllLocalData" type="button" class="w-full py-2.5 px-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-300 flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+            <span>مسح جميع البيانات المحلية</span>
+          </button>
+        </div>
+
+        <!-- 7. مركز الخصوصية والسلامة -->
+        <div id="sec-privacy" class="settings-panel hidden space-y-3 text-xs text-zinc-300 leading-relaxed">
+          <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
+            <div class="font-semibold text-white text-sm">خصوصيتك أولًا</div>
+            <p>• جميع المحادثات، دفاتر الملاحظات، التقييمات، واسمك/صورتك الاختيارية تُحفظ <strong>محليًا على جهازك فقط</strong> داخل المتصفح.</p>
+            <p>• لا يُجبر أي مستخدم على تسجيل الدخول أو ربط بريد إلكتروني لاستخدام التطبيق.</p>
+            <p>• الكاميرا والميكروفون لا يعملان إلا بعد موافقتك اليدوية، ومكالمة الفيديو تتوقف تلقائيًا بعد دقيقتين.</p>
+            <p>• يمكنك حذف بياناتك بالكامل في أي وقت من قسم «التخزين والسجل والبيانات».</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- شريط البحث في الإعدادات -->
+      <div class="px-4 py-3 border-t border-zinc-900 bg-zinc-950 shrink-0">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="settingsSearchInput" type="search" placeholder="البحث في الإعدادات..." class="w-full pr-10 pl-3 py-2.5 rounded-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-blue-500" />
         </div>
       </div>
     </div>
@@ -464,9 +680,20 @@
         <option value="ar-SA">سعودي / خليجي</option>
         <option value="ar-LB">شامي</option>
         <option value="ar-MA">مغاربي</option>
+        <option value="ar-IQ">عراقي</option>
         <option value="ar-001">فصحى</option>
-        <option value="en-US">English</option>
+        <option value="en-US">English (US)</option>
+        <option value="en-GB">English (UK)</option>
         <option value="fr-FR">Français</option>
+        <option value="es-ES">Español</option>
+        <option value="de-DE">Deutsch</option>
+        <option value="it-IT">Italiano</option>
+        <option value="pt-BR">Português</option>
+        <option value="tr-TR">Türkçe</option>
+        <option value="ru-RU">Русский</option>
+        <option value="zh-CN">中文</option>
+        <option value="ja-JP">日本語</option>
+        <option value="ko-KR">한국어</option>
       </select>
     </div>
 
@@ -768,6 +995,111 @@
           <button id="btnLogoutAccount" type="button" class="hidden px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-semibold transition-colors">فصل</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- نافذة مختبر التدريب البرمجي واختبار الأكواد -->
+  <div id="codeLabModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4">
+    <div class="w-full max-w-2xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <!-- الهيدر -->
+      <div class="px-4 sm:px-5 py-3.5 border-b border-zinc-900 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
+            <i data-lucide="code-2" class="w-5 h-5 text-indigo-400"></i>
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white">مختبر التدريب البرمجي</h3>
+            <p class="text-[11px] text-zinc-400">جرّب كودك واكتشف إن كان صح أم غلط فورًا</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="codeLabProgressBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">0 / 8</span>
+          <button id="btnCloseCodeLab" type="button" aria-label="إغلاق" class="w-8 h-8 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- التبويبات -->
+      <div class="px-4 pt-3 pb-2 flex items-center gap-2 border-b border-zinc-900 shrink-0">
+        <button id="tabCodeLabChallenges" type="button" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold transition-colors">
+          تحديات التدريب (8)
+        </button>
+        <button id="tabCodeLabPlayground" type="button" class="flex-1 py-2 rounded-xl bg-zinc-900 text-zinc-300 hover:bg-zinc-800 text-xs font-bold transition-colors">
+          ساحة تجربة حرة
+        </button>
+      </div>
+
+      <!-- المحتوى -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-3">
+        <!-- اختيار التحدي -->
+        <div id="codeLabChallengeBar" class="space-y-2.5">
+          <div class="flex items-center gap-2">
+            <select id="codeLabChallengeSelect" class="flex-1 min-w-0 text-xs sm:text-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            <button id="btnCodeLabHint" type="button" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold shrink-0">
+              تلميح
+            </button>
+          </div>
+          <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span id="codeLabChallengeTitle" class="text-xs sm:text-sm font-bold text-white"></span>
+              <span id="codeLabChallengeMeta" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 shrink-0"></span>
+            </div>
+            <p id="codeLabChallengeDesc" class="text-xs text-zinc-300 leading-relaxed"></p>
+            <p id="codeLabHintText" class="hidden text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-2.5 py-1.5 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- اختيار اللغة في الساحة الحرة -->
+        <div id="codeLabLangBar" class="hidden flex items-center justify-between gap-2">
+          <label for="codeLabLangSelect" class="text-xs font-semibold text-zinc-300">لغة التجربة:</label>
+          <select id="codeLabLangSelect" class="text-xs bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="javascript">JavaScript (تشغيل وفحص مباشر)</option>
+            <option value="html">HTML / CSS (معاينة حية)</option>
+            <option value="python">Python (فحص بنية ومراجعة AI Teacher)</option>
+          </select>
+        </div>
+
+        <!-- محرر الكود -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>اكتب الكود هنا:</span>
+            <button id="btnCodeLabReset" type="button" class="text-zinc-400 hover:text-zinc-200 underline">إعادة تعيين الكود</button>
+          </div>
+          <textarea
+            id="codeLabEditor"
+            dir="ltr"
+            spellcheck="false"
+            rows="8"
+            class="w-full text-xs sm:text-sm font-mono bg-[#0b0e14] border border-zinc-800 text-emerald-300 rounded-2xl p-3.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed text-left resize-y"
+            placeholder="// اكتب كودك هنا..."
+          ></textarea>
+        </div>
+
+        <!-- أزرار التنفيذ -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnCodeLabRun" type="button" class="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span>فحص وتشغيل الكود</span>
+          </button>
+          <button id="btnCodeLabAskAI" type="button" class="py-2.5 px-3.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/35 text-blue-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>اسأل AI Teacher يصححه</span>
+          </button>
+        </div>
+
+        <!-- نتيجة الفحص (صح / غلط) -->
+        <div id="codeLabResultBox" class="hidden rounded-2xl p-3.5 border text-xs space-y-1.5">
+          <div id="codeLabResultStatus" class="font-bold text-sm"></div>
+          <pre id="codeLabResultOutput" dir="ltr" class="hidden whitespace-pre-wrap font-mono text-[11px] bg-black/40 rounded-xl p-2.5 text-zinc-200 overflow-x-auto text-left"></pre>
+        </div>
+
+        <!-- معاينة HTML المباشرة -->
+        <div id="codeLabPreviewWrap" class="hidden space-y-1.5">
+          <div class="text-[11px] text-zinc-400">معاينة الصفحة المباشرة (معزولة وآمنة):</div>
+          <iframe id="codeLabPreviewFrame" sandbox="allow-scripts" class="w-full h-40 rounded-2xl bg-white border border-zinc-800"></iframe>
+        </div>
+      </div>
     </div>
   </div>
 
