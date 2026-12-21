@@ -2235,11 +2235,41 @@ applyUserGreeting();
 })();
 
 
-// ===== مختبر التدريب البرمجي واختبار الأكواد (صح / غلط) =====
+// ===== مختبر التدريب البرمجي متعدد اللغات (JS + HTML + Python Pyodide + 13 لغة أخرى) =====
 (function initCodeLab() {
   const DONE_KEY = "ai_teacher_codelab_done_v1";
+  const PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js";
   const modal = document.getElementById("codeLabModal");
   if (!modal) return;
+
+  let pyodideInstance = null;
+  let pyodideLoadingPromise = null;
+
+  async function ensurePyodide(onStatus) {
+    if (pyodideInstance) return pyodideInstance;
+    if (pyodideLoadingPromise) return pyodideLoadingPromise;
+    pyodideLoadingPromise = (async () => {
+      if (onStatus) onStatus("جاري تحميل بيئة Python الحقيقية (أول مرة فقط)...");
+      if (!window.loadPyodide) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = PYODIDE_CDN;
+          s.async = true;
+          s.onload = resolve;
+          s.onerror = () => reject(new Error("تعذّر تحميل Pyodide — تأكد من الاتصال بالإنترنت."));
+          document.head.appendChild(s);
+        });
+      }
+      pyodideInstance = await window.loadPyodide({
+        indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"
+      });
+      return pyodideInstance;
+    })().catch((err) => {
+      pyodideLoadingPromise = null;
+      throw err;
+    });
+    return pyodideLoadingPromise;
+  }
 
   const CHALLENGES = [
     {
@@ -2347,57 +2377,55 @@ applyUserGreeting();
       lang: "python",
       title: "7. Python: دالة جمع رقمين",
       level: "مبتدئ",
-      desc: "اكتب دالة بايثون باسم add(a, b) تُرجع مجموع الرقمين.",
-      hint: "تذكّر النقطتين (:) والمسافة البادئة:\ndef add(a, b):\n    return a + b",
+      desc: "اكتب دالة بايثون باسم add(a, b) تُرجع مجموع الرقمين (يُختبر فعليًا عبر Pyodide).",
+      hint: "def add(a, b):\n    return a + b",
       starter: "def add(a, b):\n    # اكتب الحل هنا\n    pass\n",
-      test: (code) => {
-        const checks = checkPythonBasics(code);
-        if (!checks.ok) return checks;
-        const hasDef = /def\s+add\s*\(\s*\w+\s*,\s*\w+\s*\)\s*:/.test(code);
-        const hasRet = /return\s+.+\+.+/.test(code);
-        if (hasDef && hasRet) {
-          return { ok: true, msg: "صحيح! بنية دالة Python سليمة وتُرجع مجموع الرقمين. (للتشغيل الفعلي أو المراجعة العميقة اضغط «اسأل AI Teacher يصححه»)." };
-        }
-        return { ok: false, msg: "تأكد من تعريف الدالة def add(a, b): وإرجاع مجموع الرقمين باستخدام return a + b." };
-      }
+      pyTest: `\nassert "add" in globals(), "الدالة add غير موجودة"\nassert add(2, 3) == 5, f"add(2,3) أعادت {add(2,3)} (المتوقع 5)"\nassert add(-1, 5) == 4, f"add(-1,5) أعادت {add(-1,5)} (المتوقع 4)"\n`
     },
     {
       id: "py-max",
       lang: "python",
       title: "8. Python: أكبر رقم",
       level: "متوسط",
-      desc: "اكتب دالة max_num(a, b) تُرجع الرقم الأكبر بين a و b.",
-      hint: "يمكنك استخدام return max(a, b) أو جملة if a >= b: return a.",
+      desc: "اكتب دالة max_num(a, b) تُرجع الرقم الأكبر بين a و b (يُختبر فعليًا عبر Pyodide).",
+      hint: "return max(a, b)",
       starter: "def max_num(a, b):\n    # اكتب الحل هنا\n    pass\n",
-      test: (code) => {
-        const checks = checkPythonBasics(code);
-        if (!checks.ok) return checks;
-        const hasDef = /def\s+max_num\s*\(\s*\w+\s*,\s*\w+\s*\)\s*:/.test(code);
-        const hasLogic = /return\s+max\s*\(/.test(code) || (/if\s+.+/.test(code) && /return/.test(code));
-        if (hasDef && hasLogic) {
-          return { ok: true, msg: "صحيح! بنية دالة max_num سليمة. اضغط «اسأل AI Teacher يصححه» لو تحب اختبارها وشرحها بالتفصيل." };
-        }
-        return { ok: false, msg: "تأكد من تعريف def max_num(a, b): واستخدام if/else أو max(a, b) مع return." };
-      }
+      pyTest: `\nassert "max_num" in globals(), "الدالة max_num غير موجودة"\nassert max_num(4, 9) == 9, f"max_num(4,9) أعادت {max_num(4,9)} (المتوقع 9)"\nassert max_num(12, 3) == 12, f"max_num(12,3) أعادت {max_num(12,3)} (المتوقع 12)"\n`
     }
   ];
 
   const FREE_STARTERS = {
-    javascript: '// اكتب أي كود JavaScript هنا وجرّبه فورًا\nconst name = "AI Teacher";\nconsole.log("أهلًا من " + name);\n',
-    html: '<div style="text-align:center;padding:24px;font-family:sans-serif;direction:rtl;">\n  <h2 style="color:#2563eb;">أهلًا بك!</h2>\n  <p>عدّل الكود وشاهد النتيجة فورًا.</p>\n</div>\n',
-    python: '# اكتب كود Python هنا للفحص الأساسي أو المراجعة مع AI Teacher\ndef greet(name):\n    return f"مرحبا {name}"\n\nprint(greet("شهد"))\n'
+    javascript: '// تشغيل حقيقي مباشر في المتصفح\nconst name = "AI Teacher";\nconsole.log("أهلًا من " + name);\n',
+    html: '<div style="text-align:center;padding:24px;font-family:sans-serif;direction:rtl;">\n  <h2 style="color:#2563eb;">أهلًا بك!</h2>\n  <p>يمكنك تضمين مكتبات مثل Tailwind أو Chart.js عبر CDN.</p>\n</div>\n',
+    python: '# تشغيل حقيقي لـ Python ومكتباتها (مثل math و json و numpy)\nimport math\n\nprint("جذر 144 =", math.sqrt(144))\nprint("مرحبا من Python الحقيقي!")\n',
+    typescript: 'function greet(name: string): string {\n  return `مرحبا يا ${name}`;\n}\nconsole.log(greet("شهد"));\n',
+    sql: 'CREATE TABLE students (id INT, name TEXT, score INT);\nINSERT INTO students VALUES (1, "شهد", 98);\nSELECT * FROM students WHERE score >= 90;\n',
+    c: '#include <stdio.h>\nint main() {\n    printf("Hello from C!\\n");\n    return 0;\n}\n',
+    cpp: '#include <iostream>\nusing namespace std;\nint main() {\n    cout << "Hello from C++!" << endl;\n    return 0;\n}\n',
+    java: 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello from Java!");\n    }\n}\n',
+    csharp: 'using System;\nclass Program {\n    static void Main() {\n        Console.WriteLine("Hello from C#!");\n    }\n}\n',
+    php: '<?php\n$name = "شهد";\necho "مرحبا يا $name";\n?>\n',
+    go: 'package main\nimport "fmt"\nfunc main() {\n    fmt.Println("Hello from Go!")\n}\n',
+    rust: 'fn main() {\n    println!("Hello from Rust!");\n}\n',
+    kotlin: 'fun main() {\n    println("Hello from Kotlin!")\n}\n',
+    swift: 'import Foundation\nprint("Hello from Swift!")\n',
+    dart: 'void main() {\n  print("Hello from Dart!");\n}\n',
+    ruby: 'def greet(name)\n  "مرحبا يا #{name}"\nend\nputs greet("شهد")\n'
   };
 
-  function checkPythonBasics(code) {
-    const trimmed = code.trim();
-    if (!trimmed) return { ok: false, msg: "المحرر فارغ، اكتب كود Python أولًا." };
-    const opens = (code.match(/\(/g) || []).length;
-    const closes = (code.match(/\)/g) || []).length;
-    if (opens !== closes) return { ok: false, msg: "خطأ في الأقواس: عدد الأقواس المفتوحة لا يساوي المغلقة." };
-    if (/^\s*(def|if|elif|else|for|while|class)\b.*[^:\s]\s*$/m.test(code)) {
-      return { ok: false, msg: "خطأ صياغي: نسيت النقطتين (:) في نهاية سطر def / if / for." };
+  function checkGenericBrackets(code) {
+    if (!code.trim()) return { ok: false, msg: "المحرر فارغ، اكتب كودًا أولًا." };
+    const pairs = { "(": ")", "{": "}", "[": "]" };
+    const closers = new Set(Object.values(pairs));
+    const stack = [];
+    for (const ch of code) {
+      if (pairs[ch]) stack.push(pairs[ch]);
+      else if (closers.has(ch)) {
+        if (stack.pop() !== ch) return { ok: false, msg: `خطأ في الأقواس: القوس «${ch}» غير متطابق.` };
+      }
     }
-    return { ok: true, msg: "بنية Python الأساسية سليمة (الأقواس والنقطتان مضبوطة). اضغط «اسأل AI Teacher يصححه» للتشغيل التحليلي الكامل." };
+    if (stack.length) return { ok: false, msg: `خطأ في الأقواس: يوجد قوس مفتوح لم يُغلق (متوقع «${stack[stack.length - 1]}»).` };
+    return { ok: true, msg: "البنية الأساسية (الأقواس) سليمة! للمحاكاة الكاملة للناتج ومراجعة المكتبات اضغط «اسأل AI Teacher يصححه»." };
   }
 
   function getDoneSet() {
@@ -2410,7 +2438,7 @@ applyUserGreeting();
     try { localStorage.setItem(DONE_KEY, JSON.stringify(Array.from(set))); } catch {}
   }
 
-  let mode = "challenges"; // "challenges" | "playground"
+  let mode = "challenges";
   const tabChallenges = document.getElementById("tabCodeLabChallenges");
   const tabPlayground = document.getElementById("tabCodeLabPlayground");
   const challengeBar = document.getElementById("codeLabChallengeBar");
@@ -2429,11 +2457,11 @@ applyUserGreeting();
   const previewFrame = document.getElementById("codeLabPreviewFrame");
   const progressBadge = document.getElementById("codeLabProgressBadge");
   const navBadge = document.getElementById("navCodeLabProgress");
+  const runBtn = document.getElementById("btnCodeLabRun");
 
   function refreshProgressUI() {
     const done = getDoneSet();
-    const txt = `${done.size} / ${CHALLENGES.length}`;
-    if (progressBadge) progressBadge.textContent = txt;
+    if (progressBadge) progressBadge.textContent = `${done.size} / ${CHALLENGES.length}`;
     if (navBadge) navBadge.textContent = `${done.size}/${CHALLENGES.length}`;
     if (challengeSelect) {
       const curVal = challengeSelect.value;
@@ -2445,10 +2473,19 @@ applyUserGreeting();
     }
   }
 
-  function showResult(ok, statusMsg, outputText = "") {
+  function showResult(ok, statusMsg, outputText = "", neutral = false) {
     if (!resultBox || !resultStatus || !resultOutput) return;
-    resultBox.classList.remove("hidden", "bg-emerald-950/60", "border-emerald-700/60", "bg-rose-950/60", "border-rose-700/60");
-    if (ok) {
+    resultBox.classList.remove(
+      "hidden",
+      "bg-emerald-950/60", "border-emerald-700/60",
+      "bg-rose-950/60", "border-rose-700/60",
+      "bg-blue-950/60", "border-blue-700/60"
+    );
+    if (neutral) {
+      resultBox.classList.add("bg-blue-950/60", "border-blue-700/60");
+      resultStatus.className = "font-bold text-sm text-blue-300";
+      resultStatus.textContent = "⏳ " + statusMsg;
+    } else if (ok) {
       resultBox.classList.add("bg-emerald-950/60", "border-emerald-700/60");
       resultStatus.className = "font-bold text-sm text-emerald-300";
       resultStatus.textContent = "✅ " + statusMsg;
@@ -2498,7 +2535,7 @@ applyUserGreeting();
     else if (editor) editor.value = FREE_STARTERS[langSelect?.value || "javascript"] || "";
   }
 
-  function runCode() {
+  async function runCode() {
     const code = editor?.value || "";
     const ch = mode === "challenges" ? (CHALLENGES.find((c) => c.id === challengeSelect?.value) || CHALLENGES[0]) : null;
     const lang = ch ? ch.lang : (langSelect?.value || "javascript");
@@ -2511,46 +2548,69 @@ applyUserGreeting();
       }
       if (ch) {
         const res = ch.test(code);
-        if (res.ok) {
-          const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
-        }
+        if (res.ok) { const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI(); }
         showResult(res.ok, res.msg);
       } else {
-        showResult(true, "تم عرض كود HTML/CSS في المعاينة المباشرة بالأسفل.");
+        showResult(true, "تم عرض كود HTML/CSS/JS في المعاينة المباشرة (مع دعم مكتبات CDN).");
       }
       return;
     }
 
     if (lang === "python") {
-      const res = ch ? ch.test(code) : checkPythonBasics(code);
-      if (ch && res.ok) {
-        const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+      if (runBtn) runBtn.disabled = true;
+      try {
+        const py = await ensurePyodide((msg) => showResult(true, msg, "", true));
+        await py.loadPackagesFromImports(code).catch(() => {});
+        let out = "";
+        py.setStdout({ batched: (s) => { out += s + "\n"; } });
+        py.setStderr({ batched: (s) => { out += "خطأ: " + s + "\n"; } });
+        await py.runPythonAsync(code);
+        if (ch && ch.pyTest) {
+          await py.runPythonAsync(ch.pyTest);
+          const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+          showResult(true, "إجابة صحيحة! اجتاز كود Python جميع الاختبارات الفعلية بنجاح.", out.trim());
+        } else {
+          showResult(true, "تم تشغيل كود Python الحقيقي بنجاح!", out.trim() || "(تم التشغيل بدون مخرجات print)");
+        }
+      } catch (err) {
+        showResult(false, "يوجد خطأ في كود Python!", String(err?.message || err));
+      } finally {
+        if (runBtn) runBtn.disabled = false;
       }
-      showResult(res.ok, res.msg);
       return;
     }
 
-    // JavaScript real execution in sandboxed try/catch
-    const logs = [];
-    const fakeConsole = {
-      log: (...args) => logs.push(args.map((a) => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ")),
-      error: (...args) => logs.push("خطأ: " + args.map(String).join(" "))
-    };
-    try {
-      const runner = new Function("console", code);
-      runner(fakeConsole);
-      if (ch) {
-        const res = ch.test(code, logs);
-        if (res.ok) {
-          const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI();
+    if (lang === "javascript") {
+      const logs = [];
+      const fakeConsole = {
+        log: (...args) => logs.push(args.map((a) => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ")),
+        error: (...args) => logs.push("خطأ: " + args.map(String).join(" "))
+      };
+      try {
+        const runner = new Function("console", code);
+        runner(fakeConsole);
+        if (ch) {
+          const res = ch.test(code, logs);
+          if (res.ok) { const done = getDoneSet(); done.add(ch.id); saveDoneSet(done); refreshProgressUI(); }
+          showResult(res.ok, res.msg, logs.length ? "المخرجات:\n" + logs.join("\n") : "");
+        } else {
+          showResult(true, "الكود سليم وتم تشغيله بدون أخطاء!", logs.length ? logs.join("\n") : "(تم التشغيل بنجاح بدون مخرجات console.log)");
         }
-        showResult(res.ok, res.msg, logs.length ? "المخرجات:\n" + logs.join("\n") : "");
-      } else {
-        showResult(true, "الكود سليم وتم تشغيله بدون أخطاء!", logs.length ? logs.join("\n") : "(تم التشغيل بنجاح بدون مخرجات console.log)");
+      } catch (err) {
+        showResult(false, "يوجد خطأ في الكود!", String(err?.message || err));
       }
-    } catch (err) {
-      showResult(false, "يوجد خطأ في الكود!", String(err?.message || err));
+      return;
     }
+
+    // All other 13 languages: fast local bracket check + prompt user to click AI Teacher review
+    const check = checkGenericBrackets(code);
+    showResult(
+      check.ok,
+      check.ok
+        ? `فحص ${lang.toUpperCase()} المبدئي سليم!`
+        : `خطأ صياغي في ${lang.toUpperCase()}!`,
+      check.msg
+    );
   }
 
   function openCodeLab() {
@@ -2584,7 +2644,7 @@ applyUserGreeting();
     else if (editor) editor.value = FREE_STARTERS[langSelect?.value || "javascript"] || "";
     hideResult();
   });
-  document.getElementById("btnCodeLabRun")?.addEventListener("click", runCode);
+  runBtn?.addEventListener("click", runCode);
 
   document.getElementById("btnCodeLabAskAI")?.addEventListener("click", () => {
     const code = (editor?.value || "").trim();
@@ -2592,8 +2652,8 @@ applyUserGreeting();
     const ch = mode === "challenges" ? CHALLENGES.find((c) => c.id === challengeSelect?.value) : null;
     const lang = ch ? ch.lang : (langSelect?.value || "javascript");
     const prompt = ch
-      ? `راجع كودي التالي في تحدي «${ch.title}» بلغة ${lang} وقولي هل هو صح أم فيه خطأ، واشرحلي السبب ببساطة:\n\`\`\`${lang}\n${code}\n\`\`\``
-      : `راجع وصحح الكود التالي بلغة ${lang} وقولي هل فيه أي خطأ أو تحسين مقترح:\n\`\`\`${lang}\n${code}\n\`\`\``;
+      ? `راجع وشغّل تحليليًا كودي التالي في تحدي «${ch.title}» بلغة ${lang} وقولي هل هو صح أم غلط مع الناتج المتوقع وشرح مبسط:\n\`\`\`${lang}\n${code}\n\`\`\``
+      : `شغّل تحليليًا وراجع الكود التالي بلغة ${lang} (بالمكتبات المستخدمة فيه)، واطلعلي هل هو صح أم فيه خطأ مع الناتج المتوقع والتصحيح لو وجد:\n\`\`\`${lang}\n${code}\n\`\`\``;
     closeCodeLab();
     const input = document.getElementById("messageInput");
     if (input) {
