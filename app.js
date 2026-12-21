@@ -1864,11 +1864,104 @@ const WELCOME_PROMPT_POOL = [
   "اكتب لي قصة قصيرة مشوقة ومناسبة للشباب"
 ];
 
+const WELCOME_PROMPT_POOLS_BY_LANG = {
+  en: [
+    "Explain how the internet works in 5 simple lines",
+    "Write a simple Python code example for beginners",
+    "Teach me how to start learning a new language easily",
+    "Explain artificial intelligence in simple terms",
+    "How can I protect my online accounts from hacking?",
+    "Write a short, inspiring story for students"
+  ],
+  de: [
+    "Erkläre in 5 einfachen Zeilen, wie das Internet funktioniert",
+    "Schreibe ein einfaches Python-Beispiel für Anfänger",
+    "Wie lerne ich am einfachsten eine neue Sprache?",
+    "Erkläre künstliche Intelligenz ganz einfach",
+    "Wie schütze ich meine Online-Konten vor Hackern?",
+    "Schreibe eine kurze, inspirierende Geschichte"
+  ],
+  fr: [
+    "Explique comment fonctionne Internet en 5 lignes simples",
+    "Écris un exemple simple de code Python pour débutants",
+    "Comment commencer à apprendre une nouvelle langue facilement ?",
+    "Explique l’intelligence artificielle simplement",
+    "Comment protéger mes comptes en ligne contre le piratage ?",
+    "Écris une courte histoire inspirante"
+  ],
+  es: [
+    "Explica cómo funciona Internet en 5 líneas simples",
+    "Escribe un ejemplo sencillo de código Python",
+    "¿Cómo empezar a aprender un nuevo idioma fácilmente?",
+    "Explica la inteligencia artificial de forma sencilla",
+    "¿Cómo protejo mis cuentas en línea de hackeos?",
+    "Escribe una historia corta e inspiradora"
+  ],
+  it: [
+    "Spiega come funziona Internet in 5 righe semplici",
+    "Scrivi un semplice esempio di codice Python",
+    "Come iniziare a imparare una nuova lingua facilmente?",
+    "Spiega l’intelligenza artificiale in modo semplice",
+    "Come proteggere i miei account online dagli hacker?",
+    "Scrivi una breve storia ispiratrice"
+  ],
+  pt: [
+    "Explique como a internet funciona em 5 linhas simples",
+    "Escreva um exemplo simples de código Python",
+    "Como começar a aprender um novo idioma facilmente?",
+    "Explique inteligência artificial de forma simples",
+    "Como proteger minhas contas online contra invasões?",
+    "Escreva uma história curta e inspiradora"
+  ],
+  tr: [
+    "İnternetin nasıl çalıştığını 5 basit satırda açıkla",
+    "Yeni başlayanlar için basit bir Python kodu yaz",
+    "Yeni bir dil öğrenmeye kolayca nasıl başlarım?",
+    "Yapay zekayı basitçe açıkla",
+    "Çevrimiçi hesaplarımı hacklenmeye karşı nasıl korurum?",
+    "Kısa ve ilham verici bir hikaye yaz"
+  ],
+  ru: [
+    "Объясни, как работает интернет, в 5 простых строках",
+    "Напиши простой пример кода на Python для новичков",
+    "Как легко начать учить новый язык?",
+    "Объясни искусственный интеллект простыми словами",
+    "Как защитить мои аккаунты в интернете от взлома?",
+    "Напиши короткую вдохновляющую историю"
+  ],
+  zh: [
+    "用 5 句简单的话解释互联网是如何工作的",
+    "写一个适合初学者的简单 Python 代码示例",
+    "如何轻松开始学习一门新语言？",
+    "用简单的话解释人工智能",
+    "如何保护我的网络账号不被盗？",
+    "写一个简短且励志的小故事"
+  ],
+  ja: [
+    "インターネットの仕組みを5行で簡単に説明して",
+    "初心者向けのシンプルな Python コードを書いて",
+    "新しい言語を簡単に学び始める方法は？",
+    "AI（人工知能）をわかりやすく説明して",
+    "オンラインアカウントをハッキングから守る方法は？",
+    "短くて前向きな物語を書いて"
+  ],
+  ko: [
+    "인터넷이 작동하는 원리를 5줄로 쉽게 설명해 줘",
+    "초보자를 위한 간단한 Python 코드 예제를 작성해 줘",
+    "새로운 언어를 쉽게 배우기 시작하는 방법은?",
+    "인공지능을 쉽게 설명해 줘",
+    "온라인 계정을 해킹으로부터 어떻게 보호할까?",
+    "짧고 영감을 주는 이야기를 써 줘"
+  ]
+};
+
 function randomizeWelcomePrompts() {
   const buttons = Array.from(document.querySelectorAll(".quick-prompt"));
   if (!buttons.length) return;
 
-  const pool = [...WELCOME_PROMPT_POOL];
+  const uiLang = (document.documentElement.lang || "ar").split("-")[0];
+  const basePool = uiLang === "ar" ? WELCOME_PROMPT_POOL : (WELCOME_PROMPT_POOLS_BY_LANG[uiLang] || WELCOME_PROMPT_POOLS_BY_LANG.en);
+  const pool = [...basePool];
   let lastFirst = "";
   try { lastFirst = localStorage.getItem("ai_teacher_last_prompt_v1") || ""; } catch {}
 
@@ -3467,6 +3560,7 @@ applyUserGreeting();
     }
 
     if (window.lucide?.createIcons) window.lucide.createIcons();
+    if (typeof randomizeWelcomePrompts === "function") randomizeWelcomePrompts();
     renderCustomPersonas();
   };
 
