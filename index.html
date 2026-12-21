@@ -36,12 +36,14 @@
       try {
         var theme = localStorage.getItem("ai_teacher_theme_v1") || "dark";
         if (theme === "light") document.documentElement.classList.add("light-mode");
+        var supported = ["ar","en","fr","es","de","it","pt","tr","ru","zh","ja","ko"];
         var savedUi = localStorage.getItem("ai_teacher_ui_lang_v1") || "auto";
+        var navBase = (navigator.language || "ar").toLowerCase().split("-")[0];
         var lang = savedUi === "auto"
-          ? ((navigator.language || "ar").toLowerCase().startsWith("en") ? "en" : "ar")
-          : (savedUi === "en" ? "en" : "ar");
+          ? (supported.indexOf(navBase) !== -1 ? navBase : "ar")
+          : (supported.indexOf(savedUi) !== -1 ? savedUi : "ar");
         document.documentElement.lang = lang;
-        document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+        document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
       } catch (e) {}
     })();
   </script>
@@ -439,6 +441,16 @@
               <option value="auto">تلقائي</option>
               <option value="ar">العربية</option>
               <option value="en">English</option>
+              <option value="de">Deutsch</option>
+              <option value="fr">Français</option>
+              <option value="es">Español</option>
+              <option value="it">Italiano</option>
+              <option value="pt">Português</option>
+              <option value="tr">Türkçe</option>
+              <option value="ru">Русский</option>
+              <option value="zh">中文</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
             </select>
           </div>
         </div>

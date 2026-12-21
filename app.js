@@ -315,12 +315,34 @@ function escapeHtml(str) {
 
 function formatBotMarkdown(text) {
   let html = escapeHtml(text);
-  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
-    return `<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr" style="unicode-bidi:isolate;"><code class="block whitespace-pre" dir="ltr">${code.trim()}</code></pre>`;
+  const codeTokens = [];
+  const stash = (fragment) => {
+    const id = `@@CODE_${codeTokens.length}@@`;
+    codeTokens.push(fragment);
+    return id;
+  };
+  // حماية الأكواد حتى لا تتحوّل الروابط بداخلها إلى <a>
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
+    stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr" style="unicode-bidi:isolate;"><code class="block whitespace-pre" dir="ltr">${code.trim()}</code></pre>`)
+  );
+  html = html.replace(/`([^`]+)`/g, (_, code) =>
+    stash(`<code class="px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 font-mono text-xs">${code}</code>`)
+  );
+  // تحويل روابط Markdown: [العنوان](https://...)
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<]+)\)/g, (_, label, url) =>
+    stash(`<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 underline underline-offset-2 font-medium break-all" dir="auto">${label}</a>`)
+  );
+  // تحويل الروابط المباشرة: https://...
+  html = html.replace(/(https?:\/\/[^\s<"'\]]+)/g, (url) => {
+    const cleanUrl = url.replace(/[.,;!?)]+$/, "");
+    const trail = url.slice(cleanUrl.length);
+    return stash(`<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 underline underline-offset-2 break-all" dir="ltr">${cleanUrl}</a>`) + trail;
   });
-  html = html.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 font-mono text-xs">$1</code>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
   html = html.replace(/^- (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5"><span class="text-indigo-400 mt-1">•</span><span>$1</span></div>');
+  codeTokens.forEach((frag, i) => {
+    html = html.replace(`@@CODE_${i}@@`, () => frag);
+  });
   return html;
 }
 
@@ -2148,7 +2170,7 @@ applyUserGreeting();
   };
   let activeSettingsPanel = null;
   function getUiLang() {
-    return document.documentElement.lang === "en" ? "en" : "ar";
+    return document.documentElement.lang === "ar" ? "ar" : "en";
   }
 
   function calcLocalStorageKB() {
@@ -3203,19 +3225,157 @@ applyUserGreeting();
     }
   };
 
+  Object.assign(I18N, {
+    de: {
+      menu_general: "Allgemein & Sprache", menu_voice: "Stimme & Tempo", menu_usage: "Nutzung & Limits",
+      menu_security: "Sicherheit & Konto", menu_canvas: "Code & Vorschau (Canvas)", menu_storage: "Speicher & Daten",
+      menu_privacy: "Datenschutz", menu_theme: "Design", menu_ui_lang: "App-Sprache",
+      support_section_title: "Support", menu_help: "Hilfe", menu_report: "Problem melden",
+      menu_about: "Über", menu_changelog: "Updates", hero_title_default: "Willkommen bei AI Teacher",
+      hero_subtitle: "Frag mich alles, hänge ein Bild an oder starte einen Live-Sprachanruf",
+      hero_link_account: "E-Mail für persönliche Begrüßung verknüpfen", input_placeholder: "AI Teacher fragen...",
+      send_btn: "Senden", settings_search_ph: "Einstellungen suchen...", chat_search_ph: "Chats suchen...",
+      drawer_new_chat: "Neuer Chat", drawer_images: "Bilder", drawer_codelab: "Code-Labor",
+      drawer_rating: "App bewerten", drawer_rules: "Regelmodus", drawer_chats: "Chats",
+      theme_dark: "Dunkel", theme_light: "Hell", ui_auto: "Auto", settings_label: "Einstellungen"
+    },
+    fr: {
+      menu_general: "Général & Langue", menu_voice: "Voix & Vitesse", menu_usage: "Utilisation & Limites",
+      menu_security: "Sécurité & Compte", menu_canvas: "Code & Aperçu (Canvas)", menu_storage: "Stockage & Données",
+      menu_privacy: "Confidentialité", menu_theme: "Apparence", menu_ui_lang: "Langue de l’app",
+      support_section_title: "Assistance", menu_help: "Aide", menu_report: "Signaler un problème",
+      menu_about: "À propos", menu_changelog: "Mises à jour", hero_title_default: "Bienvenue sur AI Teacher",
+      hero_subtitle: "Posez une question, joignez une image ou lancez un appel vocal en direct",
+      hero_link_account: "Associez votre e-mail pour un accueil personnalisé", input_placeholder: "Demander à AI Teacher...",
+      send_btn: "Envoyer", settings_search_ph: "Rechercher...", chat_search_ph: "Rechercher dans les chats...",
+      drawer_new_chat: "Nouveau chat", drawer_images: "Images", drawer_codelab: "Labo Code",
+      drawer_rating: "Noter l’app", drawer_rules: "Mode règles", drawer_chats: "Chats",
+      theme_dark: "Sombre", theme_light: "Clair", ui_auto: "Auto", settings_label: "Paramètres"
+    },
+    es: {
+      menu_general: "General e idioma", menu_voice: "Voz y velocidad", menu_usage: "Uso y límites",
+      menu_security: "Seguridad y cuenta", menu_canvas: "Código y vista previa (Canvas)", menu_storage: "Almacenamiento y datos",
+      menu_privacy: "Privacidad", menu_theme: "Apariencia", menu_ui_lang: "Idioma de la app",
+      support_section_title: "Soporte", menu_help: "Ayuda", menu_report: "Informar un problema",
+      menu_about: "Acerca de", menu_changelog: "Novedades", hero_title_default: "Bienvenido a AI Teacher",
+      hero_subtitle: "Pregúntame lo que quieras, adjunta una imagen o inicia una llamada de voz",
+      hero_link_account: "Vincula tu correo para un saludo personalizado", input_placeholder: "Pregunta a AI Teacher...",
+      send_btn: "Enviar", settings_search_ph: "Buscar ajustes...", chat_search_ph: "Buscar chats...",
+      drawer_new_chat: "Nuevo chat", drawer_images: "Imágenes", drawer_codelab: "Laboratorio de código",
+      drawer_rating: "Calificar app", drawer_rules: "Modo reglas", drawer_chats: "Chats",
+      theme_dark: "Oscuro", theme_light: "Claro", ui_auto: "Auto", settings_label: "Ajustes"
+    },
+    it: {
+      menu_general: "Generale e lingua", menu_voice: "Voce e velocità", menu_usage: "Utilizzo e limiti",
+      menu_security: "Sicurezza e account", menu_canvas: "Codice e anteprima (Canvas)", menu_storage: "Archiviazione e dati",
+      menu_privacy: "Privacy", menu_theme: "Aspetto", menu_ui_lang: "Lingua app",
+      support_section_title: "Supporto", menu_help: "Aiuto", menu_report: "Segnala un problema",
+      menu_about: "Info", menu_changelog: "Aggiornamenti", hero_title_default: "Benvenuto in AI Teacher",
+      hero_subtitle: "Chiedimi qualsiasi cosa, allega un’immagine o avvia una chiamata vocale",
+      hero_link_account: "Collega la tua email per un saluto personalizzato", input_placeholder: "Chiedi a AI Teacher...",
+      send_btn: "Invia", settings_search_ph: "Cerca impostazioni...", chat_search_ph: "Cerca chat...",
+      drawer_new_chat: "Nuova chat", drawer_images: "Immagini", drawer_codelab: "Lab Codice",
+      drawer_rating: "Valuta app", drawer_rules: "Modalità regole", drawer_chats: "Chat",
+      theme_dark: "Scuro", theme_light: "Chiaro", ui_auto: "Auto", settings_label: "Impostazioni"
+    },
+    pt: {
+      menu_general: "Geral e idioma", menu_voice: "Voz e velocidade", menu_usage: "Uso e limites",
+      menu_security: "Segurança e conta", menu_canvas: "Código e prévia (Canvas)", menu_storage: "Armazenamento e dados",
+      menu_privacy: "Privacidade", menu_theme: "Aparência", menu_ui_lang: "Idioma do app",
+      support_section_title: "Suporte", menu_help: "Ajuda", menu_report: "Relatar problema",
+      menu_about: "Sobre", menu_changelog: "Atualizações", hero_title_default: "Bem-vindo ao AI Teacher",
+      hero_subtitle: "Pergunte qualquer coisa, envie uma imagem ou inicie uma chamada de voz",
+      hero_link_account: "Vincule seu e-mail para uma saudação personalizada", input_placeholder: "Pergunte ao AI Teacher...",
+      send_btn: "Enviar", settings_search_ph: "Pesquisar ajustes...", chat_search_ph: "Pesquisar chats...",
+      drawer_new_chat: "Novo chat", drawer_images: "Imagens", drawer_codelab: "Lab de Código",
+      drawer_rating: "Avaliar app", drawer_rules: "Modo regras", drawer_chats: "Chats",
+      theme_dark: "Escuro", theme_light: "Claro", ui_auto: "Auto", settings_label: "Configurações"
+    },
+    tr: {
+      menu_general: "Genel ve Dil", menu_voice: "Ses ve Hız", menu_usage: "Kullanım ve Limitler",
+      menu_security: "Güvenlik ve Hesap", menu_canvas: "Kod ve Önizleme (Canvas)", menu_storage: "Depolama ve Veriler",
+      menu_privacy: "Gizlilik", menu_theme: "Görünüm", menu_ui_lang: "Uygulama Dili",
+      support_section_title: "Destek", menu_help: "Yardım", menu_report: "Sorun Bildir",
+      menu_about: "Hakkında", menu_changelog: "Güncellemeler", hero_title_default: "AI Teacher’a Hoş Geldiniz",
+      hero_subtitle: "İstediğini sor, görsel ekle veya canlı sesli arama başlat",
+      hero_link_account: "Kişisel karşılama için e-posta bağla", input_placeholder: "AI Teacher’a sor...",
+      send_btn: "Gönder", settings_search_ph: "Ayarlarda ara...", chat_search_ph: "Sohbetlerde ara...",
+      drawer_new_chat: "Yeni Sohbet", drawer_images: "Görseller", drawer_codelab: "Kod Lab",
+      drawer_rating: "Uygulamayı Puanla", drawer_rules: "Kural Modu", drawer_chats: "Sohbetler",
+      theme_dark: "Koyu", theme_light: "Açık", ui_auto: "Oto", settings_label: "Ayarlar"
+    },
+    ru: {
+      menu_general: "Общие и язык", menu_voice: "Голос и скорость", menu_usage: "Использование и лимиты",
+      menu_security: "Безопасность и вход", menu_canvas: "Код и предпросмотр (Canvas)", menu_storage: "Хранилище и данные",
+      menu_privacy: "Конфиденциальность", menu_theme: "Тема", menu_ui_lang: "Язык интерфейса",
+      support_section_title: "Поддержка", menu_help: "Помощь", menu_report: "Сообщить о проблеме",
+      menu_about: "О приложении", menu_changelog: "Обновления", hero_title_default: "Добро пожаловать в AI Teacher",
+      hero_subtitle: "Спросите что угодно, прикрепите изображение или начните голосовой звонок",
+      hero_link_account: "Привяжите email для персонального приветствия", input_placeholder: "Спросите AI Teacher...",
+      send_btn: "Отправить", settings_search_ph: "Поиск настроек...", chat_search_ph: "Поиск чатов...",
+      drawer_new_chat: "Новый чат", drawer_images: "Изображения", drawer_codelab: "Код-лаб",
+      drawer_rating: "Оценить", drawer_rules: "Режим правил", drawer_chats: "Чаты",
+      theme_dark: "Тёмная", theme_light: "Светлая", ui_auto: "Авто", settings_label: "Настройки"
+    },
+    zh: {
+      menu_general: "常规与语言", menu_voice: "语音与语速", menu_usage: "使用与限制",
+      menu_security: "安全与账号", menu_canvas: "代码与预览 (Canvas)", menu_storage: "存储与数据",
+      menu_privacy: "隐私与安全", menu_theme: "外观", menu_ui_lang: "界面语言",
+      support_section_title: "获取支持", menu_help: "帮助", menu_report: "反馈问题",
+      menu_about: "关于", menu_changelog: "更新日志", hero_title_default: "欢迎使用 AI Teacher",
+      hero_subtitle: "随时提问、上传图片分析或编辑，或发起实时语音通话",
+      hero_link_account: "绑定邮箱以显示专属问候", input_placeholder: "问问 AI Teacher...",
+      send_btn: "发送", settings_search_ph: "搜索设置...", chat_search_ph: "搜索对话...",
+      drawer_new_chat: "新对话", drawer_images: "图片", drawer_codelab: "代码实验室",
+      drawer_rating: "评价应用", drawer_rules: "规则模式", drawer_chats: "对话",
+      theme_dark: "深色", theme_light: "浅色", ui_auto: "自动", settings_label: "设置"
+    },
+    ja: {
+      menu_general: "一般と言語", menu_voice: "音声と速度", menu_usage: "利用状況と上限",
+      menu_security: "セキュリティ", menu_canvas: "コードとプレビュー (Canvas)", menu_storage: "保存とデータ",
+      menu_privacy: "プライバシー", menu_theme: "外観", menu_ui_lang: "表示言語",
+      support_section_title: "サポート", menu_help: "ヘルプ", menu_report: "問題を報告",
+      menu_about: "アプリについて", menu_changelog: "更新情報", hero_title_default: "AI Teacher へようこそ",
+      hero_subtitle: "質問、画像の解析・編集、リアルタイム音声通話ができます",
+      hero_link_account: "メールを連携して挨拶を表示", input_placeholder: "AI Teacher に質問...",
+      send_btn: "送信", settings_search_ph: "設定を検索...", chat_search_ph: "チャットを検索...",
+      drawer_new_chat: "新規チャット", drawer_images: "画像", drawer_codelab: "コードラボ",
+      drawer_rating: "アプリを評価", drawer_rules: "ルールモード", drawer_chats: "チャット",
+      theme_dark: "ダーク", theme_light: "ライト", ui_auto: "自動", settings_label: "設定"
+    },
+    ko: {
+      menu_general: "일반 및 언어", menu_voice: "음성 및 속도", menu_usage: "사용량 및 한도",
+      menu_security: "보안 및 계정", menu_canvas: "코드 및 미리보기 (Canvas)", menu_storage: "저장소 및 데이터",
+      menu_privacy: "개인정보 보호", menu_theme: "테마", menu_ui_lang: "앱 언어",
+      support_section_title: "지원", menu_help: "도움말", menu_report: "문제 신고",
+      menu_about: "정보", menu_changelog: "업데이트", hero_title_default: "AI Teacher에 오신 것을 환영합니다",
+      hero_subtitle: "무엇이든 물어보고, 이미지를 첨부하거나 실시간 음성 통화를 시작하세요",
+      hero_link_account: "이메일을 연결해 맞춤 인사를 받아보세요", input_placeholder: "AI Teacher에게 질문...",
+      send_btn: "전송", settings_search_ph: "설정 검색...", chat_search_ph: "채팅 검색...",
+      drawer_new_chat: "새 채팅", drawer_images: "이미지", drawer_codelab: "코드 랩",
+      drawer_rating: "앱 평가", drawer_rules: "규칙 모드", drawer_chats: "채팅",
+      theme_dark: "다크", theme_light: "라이트", ui_auto: "자동", settings_label: "설정"
+    }
+  });
+
+  const SUPPORTED_UI_LANGS = Object.keys(I18N);
   function resolveUiLang(pref) {
-    if (pref === "ar" || pref === "en") return pref;
-    return (navigator.language || "ar").toLowerCase().startsWith("en") ? "en" : "ar";
+    if (SUPPORTED_UI_LANGS.includes(pref)) return pref;
+    const navBase = (navigator.language || "ar").toLowerCase().split("-")[0];
+    return SUPPORTED_UI_LANGS.includes(navBase) ? navBase : "ar";
   }
 
   const uiLangSelect = document.getElementById("uiLangSelect");
   window.applyUiLanguage = function (pref) {
-    const chosen = (pref === "ar" || pref === "en" || pref === "auto") ? pref : "auto";
+    const chosen = (pref === "auto" || SUPPORTED_UI_LANGS.includes(pref)) ? pref : "auto";
     try { localStorage.setItem(UI_LANG_KEY, chosen); } catch {}
     const lang = resolveUiLang(chosen);
-    const dict = I18N[lang];
+    const isAr = lang === "ar";
+    const dict = Object.assign({}, I18N.en, I18N[lang]);
+    dict.back_arrow = isAr ? "arrow-right" : "arrow-left";
+    dict.chevron = isAr ? "chevron-left" : "chevron-right";
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+    document.documentElement.dir = isAr ? "rtl" : "ltr";
     if (uiLangSelect) uiLangSelect.value = chosen;
 
     // Update all [data-i18n] elements
@@ -3283,7 +3443,7 @@ applyUserGreeting();
     });
     const settingsHdrTitle = document.getElementById("settingsHeaderTitle");
     if (settingsHdrTitle && document.getElementById("btnSettingsBack")?.classList.contains("hidden")) {
-      settingsHdrTitle.innerHTML = `<i data-lucide="settings" class="w-5 h-5 text-blue-400"></i><span>${lang === "en" ? "Settings" : "الإعدادات"}</span>`;
+      settingsHdrTitle.innerHTML = `<i data-lucide="settings" class="w-5 h-5 text-blue-400"></i><span>${dict.settings_label || (isAr ? "الإعدادات" : "Settings")}</span>`;
     }
 
     // Update voice labels for Arabic / English
