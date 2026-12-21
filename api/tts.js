@@ -1,5 +1,5 @@
 const RATE_WINDOW_MS = 60 * 1000;
-const RATE_MAX_REQ = 15;
+const RATE_MAX_REQ = 25;
 const ipHits = new Map();
 
 function isRateLimited(req) {
@@ -81,14 +81,21 @@ export default async function handler(req, res) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {
-    const upstream = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await upstream.json();
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({ error: data?.error?.message || "Upstream TTS error" });
+    let upstream = null;
+    let data = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      upstream = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      data = await upstream.json();
+      if (upstream.ok) break;
+      if (![429, 502, 503, 504].includes(upstream.status) || attempt === 1) break;
+      await new Promise((r) => setTimeout(r, 450));
+    }
+    if (!upstream?.ok) {
+      return res.status(upstream?.status || 502).json({ error: data?.error?.message || "Upstream TTS error" });
     }
     const part = data?.candidates?.[0]?.content?.parts?.find((p) => p?.inlineData?.data);
     if (!part) {

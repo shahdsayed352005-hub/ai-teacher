@@ -573,7 +573,8 @@ const callState = {
   stream: null,
   recognition: null,
   timerId: null,
-  seconds: 0
+  seconds: 0,
+  voiceEngine: "natural"
 };
 
 function stopCallCamera() {
@@ -775,9 +776,17 @@ function saveSelectedTtsVoice(v) {
   return clean;
 }
 
+function trimForFastNaturalTts(text, maxLen = 280) {
+  const cleaned = cleanTextForSpeech(text);
+  if (cleaned.length <= maxLen) return cleaned;
+  const slice = cleaned.slice(0, maxLen);
+  const lastStop = Math.max(slice.lastIndexOf("."), slice.lastIndexOf("؟"), slice.lastIndexOf("!"), slice.lastIndexOf("،"), slice.lastIndexOf(","));
+  return (lastStop > 80 ? slice.slice(0, lastStop + 1) : slice).trim();
+}
+
 async function playNaturalTts(text, lang, onDone) {
   stopNaturalTts();
-  const clean = cleanTextForSpeech(text).slice(0, 450);
+  const clean = trimForFastNaturalTts(text, 550);
   if (!clean) { if (onDone) onDone(); return true; }
 
   const voiceName = getSelectedTtsVoice();
@@ -802,30 +811,43 @@ async function playNaturalTts(text, lang, onDone) {
     try { return await playDataUrl(ttsAudioCache.get(cacheKey)); } catch { return false; }
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const res = await fetch("/api/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: clean, lang, voiceName }),
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    if (!res.ok) return false;
-    const data = await res.json();
-    if (!data?.audioBase64) return false;
-    const dataUrl = `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`;
-    if (ttsAudioCache.size > 24) {
-      const firstKey = ttsAudioCache.keys().next().value;
-      ttsAudioCache.delete(firstKey);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, lang, voiceName }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        if (attempt === 0 && [429, 502, 503, 504].includes(res.status)) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
+        return false;
+      }
+      const data = await res.json();
+      if (!data?.audioBase64) return false;
+      const dataUrl = `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`;
+      if (ttsAudioCache.size > 32) {
+        const firstKey = ttsAudioCache.keys().next().value;
+        ttsAudioCache.delete(firstKey);
+      }
+      ttsAudioCache.set(cacheKey, dataUrl);
+      return await playDataUrl(dataUrl);
+    } catch {
+      clearTimeout(timer);
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 450));
+        continue;
+      }
+      return false;
     }
-    ttsAudioCache.set(cacheKey, dataUrl);
-    return await playDataUrl(dataUrl);
-  } catch {
-    clearTimeout(timer);
-    return false;
   }
+  return false;
 }
 
 function stopSpeechOutput() {
@@ -838,33 +860,12 @@ async function speakTextForCall(text, lang, onDone) {
   const clean = cleanTextForSpeech(text);
   if (!clean) { if (onDone) onDone(); return; }
 
-  setCallVisual("speaking", "AI Teacher يتحدث الآن...");
+  const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+  setCallVisual("thinking", isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...");
   const playedNatural = await playNaturalTts(clean, lang, onDone);
   if (playedNatural) return;
-
-  if (!("speechSynthesis" in window)) { if (onDone) onDone(); return; }
-  const chunks = splitIntoSpeechChunks(clean);
-  const voice = pickBestVoice(lang);
-  const speechLang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
-  let idx = 0;
-
-  setCallVisual("speaking", "AI Teacher يتحدث الآن...");
-
-  const speakNext = () => {
-    if (!callState.active || idx >= chunks.length) {
-      if (onDone) onDone();
-      return;
-    }
-    const utter = new SpeechSynthesisUtterance(chunks[idx++]);
-    utter.lang = speechLang;
-    if (voice) utter.voice = voice;
-    utter.rate = getSpeechRate();
-    utter.pitch = 1.0;
-    utter.onend = speakNext;
-    utter.onerror = () => { if (onDone) onDone(); };
-    window.speechSynthesis.speak(utter);
-  };
-  speakNext();
+  setCallVisual("idle", isAr ? "تعذّر تشغيل الصوت الطبيعي لحظيًا — جرّبي مرة تانية" : "Natural voice temporarily unavailable — please try again");
+  if (onDone) onDone();
 }
 
 function startListeningCycle() {
@@ -892,14 +893,14 @@ function startListeningCycle() {
     const { bubble, metaEl } = createMessageBubble("bot", "جاري التفكير...", frame ? "مكالمة فيديو" : "مكالمة صوتية");
     const chosenLang = el.callLangSelect.value;
     const dialectHint = DIALECT_INSTRUCTIONS[chosenLang] || DIALECT_INSTRUCTIONS["ar-EG"];
-    const callSystemPrompt = `${el.systemPromptInput.value}\n\n[تعليمات المكالمة الصوتية]: ${dialectHint}`;
+    const callSystemPrompt = `${el.systemPromptInput.value}\n\n[تعليمات المكالمة الصوتية]: ${dialectHint} تحدّث بشكل طبيعي وواضح وبإجابة كاملة ومفيدة بدون قراءة رموز برمجية أو علامات تنسيق.`;
     const result = await callLanguageModel(
       transcript, callSystemPrompt, el.apiKeyInput.value,
       el.useProxyToggle.checked, frame
     );
     bubble.innerHTML = formatBotMarkdown(result.reply);
     metaEl.textContent = `${result.sourceNote} • ${frame ? "مكالمة فيديو" : "مكالمة صوتية"}`;
-    el.callTranscript.textContent = result.reply.replace(/[*`#]/g, "").slice(0, 260);
+    el.callTranscript.textContent = result.reply.replace(/[*`#]/g, "").trim();
     speakTextForCall(result.reply, el.callLangSelect.value, () => {
       if (callState.active && !callState.muted) startListeningCycle();
     });
@@ -919,11 +920,35 @@ function updateCallTimerDisplay() {
   el.callTimer.classList.toggle("text-zinc-400", remaining > 20);
 }
 
-function startVoiceCall() {
+function postCallEndedChoiceMessage() {
+  const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+  const { bubble } = createMessageBubble(
+    "bot",
+    isAr
+      ? "انتهى وقت المكالمة الصوتية (دقيقتان). يمكنك بدء مكالمة جديدة بالصوت الطبيعي في أي وقت."
+      : "Your 2-minute voice call has ended. You can start a new call with the natural voice anytime.",
+    isAr ? "تنبيه المكالمة" : "Call Notice"
+  );
+  const actions = document.createElement("div");
+  actions.className = "flex flex-wrap gap-2 mt-3";
+
+  const btnNatural = document.createElement("button");
+  btnNatural.type = "button";
+  btnNatural.className = "px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors";
+  btnNatural.textContent = isAr ? "مكالمة جديدة بالصوت الطبيعي" : "New call with natural voice";
+  btnNatural.addEventListener("click", () => startVoiceCall("natural"));
+
+  actions.appendChild(btnNatural);
+  bubble.appendChild(actions);
+  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+}
+
+function startVoiceCall(engine = "natural") {
   if (appState.mode !== "llm") toggleRulesMode(false);
   callState.active = true;
   callState.muted = false;
   callState.seconds = 0;
+  callState.voiceEngine = engine === "browser" ? "browser" : "natural";
   stopCallCamera();
   updateCallTimerDisplay();
   el.callTranscript.textContent = "تحدّث الآن أو اضغط زر الكاميرا ليشرح لك AI Teacher ما تراه بصوته مباشرةً...";
@@ -937,7 +962,7 @@ function startVoiceCall() {
     updateCallTimerDisplay();
     if (callState.seconds >= MAX_CALL_SECONDS) {
       endVoiceCall();
-      createMessageBubble("bot", "انتهى وقت المكالمة (دقيقتان) تلقائيًا للحفاظ على رصيد الاستخدام. يمكنك بدء مكالمة جديدة في أي وقت!", "تنبيه");
+      postCallEndedChoiceMessage();
     }
   }, 1000);
   startListeningCycle();
@@ -952,7 +977,7 @@ function endVoiceCall() {
   el.voiceCallModal.classList.add("hidden");
 }
 
-el.btnStartCall.addEventListener("click", startVoiceCall);
+el.btnStartCall.addEventListener("click", () => startVoiceCall("natural"));
 el.btnEndCall.addEventListener("click", endVoiceCall);
 el.btnToggleCallCamera?.addEventListener("click", () => {
   if (callState.cameraOn) stopCallCamera();
@@ -2403,15 +2428,20 @@ applyUserGreeting();
     const lang = langSelect?.value || "ar-EG";
     const base = lang.split("-")[0];
     const phrase = SAMPLE_PHRASES[base] || SAMPLE_PHRASES.ar;
+    const testBtn = document.getElementById("btnTestVoice");
+    const span = testBtn?.querySelector("span");
+    const oldTxt = span ? span.textContent : "";
+    const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+    if (testBtn) testBtn.disabled = true;
+    if (span) span.textContent = isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...";
     const played = await playNaturalTts(phrase, lang);
-    if (played) return;
-    if (!("speechSynthesis" in window)) return;
-    const utter = new SpeechSynthesisUtterance(phrase);
-    const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
-    utter.lang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
-    if (voice) utter.voice = voice;
-    utter.rate = getSpeechRate();
-    window.speechSynthesis.speak(utter);
+    if (testBtn) testBtn.disabled = false;
+    if (span) span.textContent = oldTxt;
+    if (!played) {
+      alert(isAr
+        ? "تعذّر تشغيل الصوت الطبيعي حاليًا — تأكدي من الاتصال وجرّبي مرة تانية."
+        : "Natural voice is temporarily unavailable — please check your connection and try again.");
+    }
   });
 
   // تجديد أسئلة الترحيب
