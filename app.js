@@ -724,16 +724,88 @@ function splitIntoSpeechChunks(text, maxLen = 170) {
   return chunks;
 }
 
+
+let currentTtsAudio = null;
+
+function stopNaturalTts() {
+  if (currentTtsAudio) {
+    try {
+      currentTtsAudio.pause();
+      currentTtsAudio.currentTime = 0;
+    } catch {}
+    currentTtsAudio = null;
+  }
+}
+
+const ttsAudioCache = new Map();
+
+async function playNaturalTts(text, lang, onDone) {
+  stopNaturalTts();
+  const clean = cleanTextForSpeech(text).slice(0, 450);
+  if (!clean) { if (onDone) onDone(); return true; }
+
+  const cacheKey = `${lang}|${clean}`;
+  const playDataUrl = async (dataUrl) => {
+    const audio = new Audio(dataUrl);
+    audio.playbackRate = getSpeechRate();
+    currentTtsAudio = audio;
+    audio.onended = () => {
+      if (currentTtsAudio === audio) currentTtsAudio = null;
+      if (onDone) onDone();
+    };
+    audio.onerror = () => {
+      if (currentTtsAudio === audio) currentTtsAudio = null;
+      if (onDone) onDone();
+    };
+    await audio.play();
+    return true;
+  };
+
+  if (ttsAudioCache.has(cacheKey)) {
+    try { return await playDataUrl(ttsAudioCache.get(cacheKey)); } catch { return false; }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean, lang, voiceName: "Aoede" }),
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return false;
+    const data = await res.json();
+    if (!data?.audioBase64) return false;
+    const dataUrl = `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`;
+    if (ttsAudioCache.size > 24) {
+      const firstKey = ttsAudioCache.keys().next().value;
+      ttsAudioCache.delete(firstKey);
+    }
+    ttsAudioCache.set(cacheKey, dataUrl);
+    return await playDataUrl(dataUrl);
+  } catch {
+    clearTimeout(timer);
+    return false;
+  }
+}
+
 function stopSpeechOutput() {
+  stopNaturalTts();
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
-function speakTextForCall(text, lang, onDone) {
-  if (!("speechSynthesis" in window)) { if (onDone) onDone(); return; }
+async function speakTextForCall(text, lang, onDone) {
   stopSpeechOutput();
   const clean = cleanTextForSpeech(text);
   if (!clean) { if (onDone) onDone(); return; }
 
+  setCallVisual("speaking", "AI Teacher يتحدث الآن...");
+  const playedNatural = await playNaturalTts(clean, lang, onDone);
+  if (playedNatural) return;
+
+  if (!("speechSynthesis" in window)) { if (onDone) onDone(); return; }
   const chunks = splitIntoSpeechChunks(clean);
   const voice = pickBestVoice(lang);
   const speechLang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
@@ -2166,12 +2238,14 @@ applyUserGreeting();
     "ja": "こんにちは！AI Teacherです。これが選んだ読み上げ速度です。",
     "ko": "안녕하세요! AI Teacher입니다. 선택하신 말하기 속도입니다."
   };
-  document.getElementById("btnTestVoice")?.addEventListener("click", () => {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
+  document.getElementById("btnTestVoice")?.addEventListener("click", async () => {
+    stopSpeechOutput();
     const lang = langSelect?.value || "ar-EG";
     const base = lang.split("-")[0];
     const phrase = SAMPLE_PHRASES[base] || SAMPLE_PHRASES.ar;
+    const played = await playNaturalTts(phrase, lang);
+    if (played) return;
+    if (!("speechSynthesis" in window)) return;
     const utter = new SpeechSynthesisUtterance(phrase);
     const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
     utter.lang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
