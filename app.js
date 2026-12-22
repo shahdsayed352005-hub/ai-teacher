@@ -806,17 +806,39 @@ async function playNaturalTts(text, lang, onDone) {
 
   const voiceName = getSelectedTtsVoice();
   const cacheKey = `${voiceName}|${lang}|${clean}`;
+  const dataUrlToBlobUrl = (dataUrl) => {
+    try {
+      const parts = dataUrl.split(",");
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : "audio/wav";
+      const bin = atob(parts[1] || "");
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([arr], { type: mime }));
+    } catch {
+      return dataUrl;
+    }
+  };
+
   const playDataUrl = async (dataUrl) => {
+    const blobUrl = dataUrlToBlobUrl(dataUrl);
+    const isBlob = blobUrl.startsWith("blob:");
+    const cleanup = () => { if (isBlob) { try { URL.revokeObjectURL(blobUrl); } catch {} } };
     const audio = sharedUnlockedAudio || new Audio();
-    audio.src = dataUrl;
-    audio.currentTime = 0;
+    audio.pause();
+    audio.src = blobUrl;
+    audio.volume = 1.0;
+    audio.muted = false;
     audio.playbackRate = getSpeechRate();
+    audio.load();
     currentTtsAudio = audio;
     audio.onended = () => {
+      cleanup();
       if (currentTtsAudio === audio) currentTtsAudio = null;
       if (onDone) onDone();
     };
     audio.onerror = () => {
+      cleanup();
       window.__lastTtsError = "AUDIO_DECODE_ERROR";
       if (currentTtsAudio === audio) currentTtsAudio = null;
       if (onDone) onDone();
@@ -825,6 +847,7 @@ async function playNaturalTts(text, lang, onDone) {
       await audio.play();
       return true;
     } catch (e) {
+      cleanup();
       window.__lastTtsError = `PLAY_BLOCKED: ${e?.name || "error"}`;
       return false;
     }
@@ -882,16 +905,89 @@ function stopSpeechOutput() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
+function postQuotaReachedVoiceChoice() {
+  if (window.__quotaChoiceShownThisMinute) return;
+  window.__quotaChoiceShownThisMinute = true;
+  setTimeout(() => { window.__quotaChoiceShownThisMinute = false; }, 60000);
+
+  const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+  const { bubble } = createMessageBubble(
+    "bot",
+    isAr
+      ? "تم الوصول لحد الاستخدام المجاني للصوت الطبيعي مؤقتًا. تحبّي تستني لما الرصيد يتجدد ولا تكمّلي بالصوت الافتراضي مؤقتًا؟"
+      : "The free natural voice quota is temporarily reached. Would you like to wait for renewal or continue with the default browser voice?",
+    isAr ? "تنبيه الصوت" : "Voice Notice"
+  );
+  const actions = document.createElement("div");
+  actions.className = "flex flex-wrap gap-2 mt-3";
+
+  const btnWait = document.createElement("button");
+  btnWait.type = "button";
+  btnWait.className = "px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors";
+  btnWait.textContent = isAr ? "سأنتظر تجديد الرصيد" : "Wait for quota renewal";
+  btnWait.addEventListener("click", () => {
+    callState.voiceEngine = "natural";
+    actions.remove();
+  });
+
+  const btnUseDefault = document.createElement("button");
+  btnUseDefault.type = "button";
+  btnUseDefault.className = "px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-bold transition-colors";
+  btnUseDefault.textContent = isAr ? "استخدام الصوت الافتراضي مؤقتًا" : "Use default voice temporarily";
+  btnUseDefault.addEventListener("click", () => {
+    callState.voiceEngine = "browser";
+    actions.remove();
+    if (!callState.active) startVoiceCall("browser");
+  });
+
+  actions.appendChild(btnWait);
+  actions.appendChild(btnUseDefault);
+  bubble.appendChild(actions);
+  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+}
+
 async function speakTextForCall(text, lang, onDone) {
   stopSpeechOutput();
   const clean = cleanTextForSpeech(text);
   if (!clean) { if (onDone) onDone(); return; }
 
   const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+  // لا يشتغل صوت المتصفح الافتراضي إلا إذا اختاره المستخدم يدويًا بعد انتهاء الحد المجاني (HTTP 429)
+  if (callState.voiceEngine === "browser" && "speechSynthesis" in window) {
+    const chunks = splitIntoSpeechChunks(clean);
+    const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
+    const speechLang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
+    let idx = 0;
+    setCallVisual("speaking", isAr ? "يتحدث بالصوت الافتراضي..." : "Speaking (default voice)...");
+    const speakNext = () => {
+      if (!callState.active || idx >= chunks.length) {
+        if (onDone) onDone();
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+      utter.lang = speechLang;
+      if (voice) utter.voice = voice;
+      utter.rate = getSpeechRate();
+      utter.onend = speakNext;
+      utter.onerror = () => { if (onDone) onDone(); };
+      window.speechSynthesis.speak(utter);
+    };
+    speakNext();
+    return;
+  }
+
   setCallVisual("thinking", isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...");
   const playedNatural = await playNaturalTts(clean, lang, onDone);
   if (playedNatural) return;
-  setCallVisual("idle", isAr ? "تعذّر تشغيل الصوت الطبيعي لحظيًا — جرّبي مرة تانية" : "Natural voice temporarily unavailable — please try again");
+
+  if (String(window.__lastTtsError || "").includes("HTTP 429")) {
+    setCallVisual("idle", isAr ? "انتهى الحد المجاني مؤقتًا — اختاري من الرسالة في الدردشة" : "Free quota reached — choose an option in chat");
+    postQuotaReachedVoiceChoice();
+  } else {
+    setCallVisual("idle", isAr
+      ? `تعذّر تشغيل الصوت الطبيعي (${window.__lastTtsError || "خطأ مؤقت"})`
+      : `Natural voice error (${window.__lastTtsError || "temporary"})`);
+  }
   if (onDone) onDone();
 }
 
@@ -2466,8 +2562,24 @@ applyUserGreeting();
     const played = await playNaturalTts(phrase, lang);
     if (testBtn) testBtn.disabled = false;
     if (span) span.textContent = oldTxt;
-    if (!played) {
+    let statusEl = document.getElementById("voiceTestStatus");
+    if (!statusEl && testBtn?.parentElement) {
+      statusEl = document.createElement("p");
+      statusEl.id = "voiceTestStatus";
+      statusEl.className = "text-[11px] text-center font-medium";
+      testBtn.parentElement.appendChild(statusEl);
+    }
+    if (played) {
+      if (statusEl) {
+        statusEl.textContent = isAr ? "تم إرسال الصوت للتشغيل بنجاح (تأكدي من رفع صوت الميديا)." : "Audio started playing successfully (check media volume).";
+        statusEl.className = "text-[11px] text-center font-medium text-emerald-400";
+      }
+    } else {
       const reason = window.__lastTtsError ? `\n(${window.__lastTtsError})` : "";
+      if (statusEl) {
+        statusEl.textContent = (isAr ? "فشل التشغيل: " : "Playback failed: ") + (window.__lastTtsError || "unknown");
+        statusEl.className = "text-[11px] text-center font-medium text-rose-400";
+      }
       alert(isAr
         ? `تعذّر تشغيل الصوت الطبيعي حاليًا.${reason}`
         : `Natural voice is temporarily unavailable.${reason}`);
