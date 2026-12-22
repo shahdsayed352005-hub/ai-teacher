@@ -31,6 +31,8 @@ function isAllowedOrigin(req) {
 }
 
 const ALLOWED_VOICES = new Set(["Kore", "Aoede", "Puck", "Zephyr", "Charon", "Fenrir"]);
+const SHARED_TTS_CACHE = new Map();
+const MAX_SHARED_CACHE = 60;
 
 function ensureWavBase64(base64Data, mimeType) {
   const m = String(mimeType || "").toLowerCase();
@@ -91,6 +93,10 @@ export default async function handler(req, res) {
   }
   const voiceName = ALLOWED_VOICES.has(body.voiceName) ? body.voiceName : "Aoede";
   const languageCode = typeof body.lang === "string" && body.lang.length <= 12 ? body.lang : undefined;
+  const cacheKey = `${voiceName}|${languageCode && !languageCode.startsWith("ar-") ? languageCode : "auto"}|${text}`;
+  if (SHARED_TTS_CACHE.has(cacheKey)) {
+    return res.status(200).json({ ...SHARED_TTS_CACHE.get(cacheKey), cached: true });
+  }
 
   const speechConfig = {
     voiceConfig: {
@@ -138,6 +144,11 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: "No audio returned" });
     }
     const ready = ensureWavBase64(part.inlineData.data, part.inlineData.mimeType);
+    if (SHARED_TTS_CACHE.size >= MAX_SHARED_CACHE) {
+      const oldestKey = SHARED_TTS_CACHE.keys().next().value;
+      SHARED_TTS_CACHE.delete(oldestKey);
+    }
+    SHARED_TTS_CACHE.set(cacheKey, ready);
     return res.status(200).json(ready);
   } catch (err) {
     return res.status(502).json({ error: String(err?.message || "TTS failed") });
