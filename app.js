@@ -784,15 +784,32 @@ function trimForFastNaturalTts(text, maxLen = 280) {
   return (lastStop > 80 ? slice.slice(0, lastStop + 1) : slice).trim();
 }
 
+window.__lastTtsError = "";
+let sharedUnlockedAudio = null;
+function unlockSharedAudio() {
+  try {
+    if (!sharedUnlockedAudio) {
+      sharedUnlockedAudio = new Audio();
+      sharedUnlockedAudio.preload = "auto";
+    }
+    // صمت قصير لفتح قفل الصوت على متصفحات الموبايل
+    sharedUnlockedAudio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    sharedUnlockedAudio.play().catch(() => {});
+  } catch {}
+}
+
 async function playNaturalTts(text, lang, onDone) {
   stopNaturalTts();
+  window.__lastTtsError = "";
   const clean = trimForFastNaturalTts(text, 550);
   if (!clean) { if (onDone) onDone(); return true; }
 
   const voiceName = getSelectedTtsVoice();
   const cacheKey = `${voiceName}|${lang}|${clean}`;
   const playDataUrl = async (dataUrl) => {
-    const audio = new Audio(dataUrl);
+    const audio = sharedUnlockedAudio || new Audio();
+    audio.src = dataUrl;
+    audio.currentTime = 0;
     audio.playbackRate = getSpeechRate();
     currentTtsAudio = audio;
     audio.onended = () => {
@@ -800,11 +817,17 @@ async function playNaturalTts(text, lang, onDone) {
       if (onDone) onDone();
     };
     audio.onerror = () => {
+      window.__lastTtsError = "AUDIO_DECODE_ERROR";
       if (currentTtsAudio === audio) currentTtsAudio = null;
       if (onDone) onDone();
     };
-    await audio.play();
-    return true;
+    try {
+      await audio.play();
+      return true;
+    } catch (e) {
+      window.__lastTtsError = `PLAY_BLOCKED: ${e?.name || "error"}`;
+      return false;
+    }
   };
 
   if (ttsAudioCache.has(cacheKey)) {
@@ -823,6 +846,9 @@ async function playNaturalTts(text, lang, onDone) {
       });
       clearTimeout(timer);
       if (!res.ok) {
+        let srvMsg = "";
+        try { const errJ = await res.json(); srvMsg = errJ?.error || ""; } catch {}
+        window.__lastTtsError = `HTTP ${res.status}${srvMsg ? " — " + String(srvMsg).slice(0, 90) : ""}`;
         if (attempt === 0 && [429, 502, 503, 504].includes(res.status)) {
           await new Promise((r) => setTimeout(r, 450));
           continue;
@@ -830,7 +856,7 @@ async function playNaturalTts(text, lang, onDone) {
         return false;
       }
       const data = await res.json();
-      if (!data?.audioBase64) return false;
+      if (!data?.audioBase64) { window.__lastTtsError = "NO_AUDIO_DATA"; return false; }
       const dataUrl = `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`;
       if (ttsAudioCache.size > 32) {
         const firstKey = ttsAudioCache.keys().next().value;
@@ -838,8 +864,9 @@ async function playNaturalTts(text, lang, onDone) {
       }
       ttsAudioCache.set(cacheKey, dataUrl);
       return await playDataUrl(dataUrl);
-    } catch {
+    } catch (err) {
       clearTimeout(timer);
+      window.__lastTtsError = err?.name === "AbortError" ? "TIMEOUT_15S" : `NET_ERROR: ${err?.message || "failed"}`;
       if (attempt === 0) {
         await new Promise((r) => setTimeout(r, 450));
         continue;
@@ -944,6 +971,7 @@ function postCallEndedChoiceMessage() {
 }
 
 function startVoiceCall(engine = "natural") {
+  unlockSharedAudio();
   if (appState.mode !== "llm") toggleRulesMode(false);
   callState.active = true;
   callState.muted = false;
@@ -2434,13 +2462,15 @@ applyUserGreeting();
     const isAr = (document.documentElement.lang || "ar").startsWith("ar");
     if (testBtn) testBtn.disabled = true;
     if (span) span.textContent = isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...";
+    unlockSharedAudio();
     const played = await playNaturalTts(phrase, lang);
     if (testBtn) testBtn.disabled = false;
     if (span) span.textContent = oldTxt;
     if (!played) {
+      const reason = window.__lastTtsError ? `\n(${window.__lastTtsError})` : "";
       alert(isAr
-        ? "تعذّر تشغيل الصوت الطبيعي حاليًا — تأكدي من الاتصال وجرّبي مرة تانية."
-        : "Natural voice is temporarily unavailable — please check your connection and try again.");
+        ? `تعذّر تشغيل الصوت الطبيعي حاليًا.${reason}`
+        : `Natural voice is temporarily unavailable.${reason}`);
     }
   });
 

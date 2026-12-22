@@ -32,6 +32,42 @@ function isAllowedOrigin(req) {
 
 const ALLOWED_VOICES = new Set(["Kore", "Aoede", "Puck", "Zephyr", "Charon", "Fenrir"]);
 
+function ensureWavBase64(base64Data, mimeType) {
+  const m = String(mimeType || "").toLowerCase();
+  if (m.includes("wav") || m.includes("mpeg") || m.includes("mp3") || m.includes("ogg")) {
+    return { audioBase64: base64Data, mimeType: mimeType || "audio/wav" };
+  }
+  // إذا رجع الصوت خام (PCM / L16) نضيف له ترويسة WAV قياسية (44 بايت) ليعمل على كل المتصفحات والموبايلات
+  const pcmBuf = Buffer.from(base64Data, "base64");
+  if (pcmBuf.length >= 4 && pcmBuf.slice(0, 4).toString("ascii") === "RIFF") {
+    return { audioBase64: base64Data, mimeType: "audio/wav" };
+  }
+  const rateMatch = m.match(/rate=(\d+)/);
+  const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcmBuf.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcmBuf.length, 40);
+  return {
+    audioBase64: Buffer.concat([header, pcmBuf]).toString("base64"),
+    mimeType: "audio/wav"
+  };
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method Not Allowed" });
@@ -101,10 +137,8 @@ export default async function handler(req, res) {
     if (!part) {
       return res.status(502).json({ error: "No audio returned" });
     }
-    return res.status(200).json({
-      audioBase64: part.inlineData.data,
-      mimeType: part.inlineData.mimeType || "audio/wav"
-    });
+    const ready = ensureWavBase64(part.inlineData.data, part.inlineData.mimeType);
+    return res.status(200).json(ready);
   } catch (err) {
     return res.status(502).json({ error: String(err?.message || "TTS failed") });
   }
