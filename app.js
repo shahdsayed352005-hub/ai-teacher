@@ -678,10 +678,10 @@ function getSpeechRate() {
     const val = parseFloat(localStorage.getItem(SPEECH_RATE_KEY));
     if (!Number.isNaN(val) && val >= 0.5 && val <= 1.8) return val;
   } catch {}
-  return 0.97;
+  return 1.0;
 }
 function saveSpeechRate(val) {
-  const clamped = Math.max(0.5, Math.min(1.8, Number(val) || 0.97));
+  const clamped = Math.max(0.5, Math.min(1.8, Number(val) || 1.0));
   try { localStorage.setItem(SPEECH_RATE_KEY, String(clamped)); } catch {}
   return clamped;
 }
@@ -1019,8 +1019,14 @@ async function speakTextForCall(text, lang, onDone) {
     return;
   }
 
+  callState.timerPaused = true;
   setCallVisual("thinking", isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...");
-  const playedNatural = await playNaturalTts(clean, lang, onDone);
+  let playedNatural = false;
+  try {
+    playedNatural = await playNaturalTts(clean, lang, onDone);
+  } finally {
+    callState.timerPaused = false;
+  }
   if (playedNatural) { bumpNaturalUsage(); return; }
 
   const lastErr = String(window.__lastTtsError || "");
@@ -1062,26 +1068,33 @@ function startListeningCycle() {
     if (!transcript || !callState.active) return;
     const frame = captureCallFrame();
     el.callTranscript.textContent = `أنت: «${transcript}»${frame ? " (مع لقطة من الكاميرا)" : ""}`;
-    setCallVisual("speaking", "جاري التفكير...");
+    callState.timerPaused = true;
+    setCallVisual("thinking", "جاري التفكير...");
     createMessageBubble("user", transcript, "", frame ? frame.dataUrl : null);
     const { bubble, metaEl } = createMessageBubble("bot", "جاري التفكير...", frame ? "مكالمة فيديو" : "مكالمة صوتية");
     const chosenLang = el.callLangSelect.value;
     const dialectHint = DIALECT_INSTRUCTIONS[chosenLang] || DIALECT_INSTRUCTIONS["ar-EG"];
-    const callSystemPrompt = `${el.systemPromptInput.value}\n\n[تعليمات المكالمة الصوتية]: ${dialectHint} تحدّث بشكل طبيعي وواضح وبإجابة كاملة ومفيدة بدون قراءة رموز برمجية أو علامات تنسيق.`;
-    const result = await callLanguageModel(
-      transcript, callSystemPrompt, el.apiKeyInput.value,
-      el.useProxyToggle.checked, frame
-    );
+    const callSystemPrompt = `${el.systemPromptInput.value}\n\n[تعليمات المكالمة الصوتية]: ${dialectHint} أجب بسرعة وبإيجاز واضح ومفيد في 2 إلى 4 جمل قصيرة ومباشرة تناسب المكالمة الصوتية، بدون مقدمات طويلة أو رموز برمجية أو علامات تنسيق.`;
+    let result;
+    try {
+      result = await callLanguageModel(
+        transcript, callSystemPrompt, el.apiKeyInput.value,
+        el.useProxyToggle.checked, frame
+      );
+    } finally {
+      callState.timerPaused = false;
+    }
     bubble.innerHTML = formatBotMarkdown(result.reply);
     metaEl.textContent = `${result.sourceNote} • ${frame ? "مكالمة فيديو" : "مكالمة صوتية"}`;
     el.callTranscript.textContent = result.reply.replace(/[*`#]/g, "").trim();
     speakTextForCall(result.reply, el.callLangSelect.value, () => {
+      callState.timerPaused = false;
       if (callState.active && !callState.muted) startListeningCycle();
     });
   };
   rec.onerror = () => {
     if (callState.active && !callState.muted) {
-      setTimeout(() => { if (callState.active && !callState.muted) startListeningCycle(); }, 900);
+      setTimeout(() => { if (callState.active && !callState.muted) startListeningCycle(); }, 450);
     }
   };
   try { rec.start(); } catch {}
@@ -1124,6 +1137,7 @@ function startVoiceCall(engine) {
   callState.muted = false;
   callState.seconds = 0;
   callState.voiceNoticeShown = false;
+  callState.timerPaused = false;
   callState.voiceEngine = engine ? (engine === "browser" ? "browser" : "natural") : (getSelectedTtsVoice() === "browser" ? "browser" : "natural");
   stopCallCamera();
   updateCallTimerDisplay();
@@ -1134,6 +1148,7 @@ function startVoiceCall(engine) {
   if (window.lucide) window.lucide.createIcons();
   clearInterval(callState.timerId);
   callState.timerId = setInterval(() => {
+    if (callState.timerPaused) return;
     callState.seconds += 1;
     updateCallTimerDisplay();
     if (callState.seconds >= MAX_CALL_SECONDS) {
@@ -1146,6 +1161,7 @@ function startVoiceCall(engine) {
 
 function endVoiceCall() {
   callState.active = false;
+  callState.timerPaused = false;
   clearInterval(callState.timerId);
   try { callState.recognition?.stop(); } catch {}
   stopCallCamera();
