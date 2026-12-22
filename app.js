@@ -763,15 +763,15 @@ function stopNaturalTts() {
 const ttsAudioCache = new Map();
 
 const TTS_VOICE_KEY = "ai_teacher_tts_voice_v1";
-const VALID_TTS_VOICES = new Set(["Aoede", "Kore", "Zephyr", "Puck", "Charon", "Fenrir"]);
+const VALID_TTS_VOICES = new Set(["browser", "Aoede", "Kore", "Zephyr", "Puck", "Charon", "Fenrir"]);
 function getSelectedTtsVoice() {
   try {
-    const v = localStorage.getItem(TTS_VOICE_KEY) || "Aoede";
-    return VALID_TTS_VOICES.has(v) ? v : "Aoede";
-  } catch { return "Aoede"; }
+    const v = localStorage.getItem(TTS_VOICE_KEY) || "browser";
+    return VALID_TTS_VOICES.has(v) ? v : "browser";
+  } catch { return "browser"; }
 }
 function saveSelectedTtsVoice(v) {
-  const clean = VALID_TTS_VOICES.has(v) ? v : "Aoede";
+  const clean = VALID_TTS_VOICES.has(v) ? v : "browser";
   try { localStorage.setItem(TTS_VOICE_KEY, clean); } catch {}
   return clean;
 }
@@ -905,6 +905,37 @@ function stopSpeechOutput() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
+const NATURAL_DAILY_CAP = 25;
+const NATURAL_USAGE_KEY = "ai_teacher_natural_voice_usage_v1";
+function getNaturalUsageToday() {
+  try {
+    const d = JSON.parse(localStorage.getItem(NATURAL_USAGE_KEY) || "{}");
+    return d.day === new Date().toDateString() ? (Number(d.count) || 0) : 0;
+  } catch { return 0; }
+}
+function bumpNaturalUsage() {
+  try {
+    localStorage.setItem(NATURAL_USAGE_KEY, JSON.stringify({ day: new Date().toDateString(), count: getNaturalUsageToday() + 1 }));
+  } catch {}
+}
+function showVoiceFallbackNotice(kind) {
+  if (callState.voiceNoticeShown) return;
+  callState.voiceNoticeShown = true;
+  const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+  const daily = kind === "daily";
+  createMessageBubble(
+    "bot",
+    isAr
+      ? (daily
+          ? "ملحوظة صغيرة: استخدمت حصتك اليومية من الصوت الطبيعي (" + NATURAL_DAILY_CAP + " رد)، فكمّلنا بالصوت الافتراضي المجاني. ده طبيعي ومفيش أي عطل، والصوت الطبيعي هيرجعلك بكرة."
+          : "ملحوظة صغيرة: الصوت الطبيعي المجاني وصل لحده المؤقت، فكمّلنا بالصوت الافتراضي المجاني عشان المكالمة تفضل شغالة. ده طبيعي ومفيش أي عطل، والصوت الطبيعي هيرجع تلقائيًا لما الرصيد يتجدد.")
+      : (daily
+          ? "Quick note: you've used today's natural-voice allowance (" + NATURAL_DAILY_CAP + " replies), so we're continuing with the free default voice. Nothing is wrong, and the natural voice will be back tomorrow."
+          : "Quick note: the free natural voice has reached its temporary limit, so we're continuing with the free default voice to keep your call going. Nothing is wrong, and the natural voice will be back once the quota renews."),
+    isAr ? "تنبيه الصوت" : "Voice Notice"
+  );
+}
+
 function postQuotaReachedVoiceChoice() {
   if (window.__quotaChoiceShownThisMinute) return;
   window.__quotaChoiceShownThisMinute = true;
@@ -935,6 +966,11 @@ function postQuotaReachedVoiceChoice() {
   btnUseDefault.className = "px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-bold transition-colors";
   btnUseDefault.textContent = isAr ? "استخدام الصوت الافتراضي مؤقتًا" : "Use default voice temporarily";
   btnUseDefault.addEventListener("click", () => {
+    saveSelectedTtsVoice("browser");
+    const vs = document.getElementById("voiceNameSelect");
+    const cvs = document.getElementById("callVoiceSelect");
+    if (vs) vs.value = "browser";
+    if (cvs) cvs.value = "browser";
     callState.voiceEngine = "browser";
     actions.remove();
     if (!callState.active) startVoiceCall("browser");
@@ -952,7 +988,7 @@ async function speakTextForCall(text, lang, onDone) {
   if (!clean) { if (onDone) onDone(); return; }
 
   const isAr = (document.documentElement.lang || "ar").startsWith("ar");
-  // لا يشتغل صوت المتصفح الافتراضي إلا إذا اختاره المستخدم يدويًا بعد انتهاء الحد المجاني (HTTP 429)
+  // يعمل صوت المتصفح الافتراضي مجانًا بلا حدود (كافتراضي أو بعد حد 25 رد يوميًا / HTTP 429)
   if (callState.voiceEngine === "browser" && "speechSynthesis" in window) {
     const chunks = splitIntoSpeechChunks(clean);
     const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
@@ -976,11 +1012,26 @@ async function speakTextForCall(text, lang, onDone) {
     return;
   }
 
+  if (getNaturalUsageToday() >= NATURAL_DAILY_CAP && "speechSynthesis" in window) {
+    showVoiceFallbackNotice("daily");
+    callState.voiceEngine = "browser";
+    await speakTextForCall(text, lang, onDone);
+    return;
+  }
+
   setCallVisual("thinking", isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...");
   const playedNatural = await playNaturalTts(clean, lang, onDone);
-  if (playedNatural) return;
+  if (playedNatural) { bumpNaturalUsage(); return; }
 
-  if (String(window.__lastTtsError || "").includes("HTTP 429")) {
+  const lastErr = String(window.__lastTtsError || "");
+  if (lastErr.includes("HTTP 429") && "speechSynthesis" in window) {
+    const isRateLimitOnly = /يرجى الانتظار|rate|wait|per minute|retry/i.test(lastErr);
+    showVoiceFallbackNotice("quota");
+    callState.voiceEngine = "browser";
+    await speakTextForCall(text, lang, onDone);
+    if (isRateLimitOnly) callState.voiceEngine = "natural";
+    return;
+  } else if (lastErr.includes("HTTP 429")) {
     setCallVisual("idle", isAr ? "انتهى الحد المجاني مؤقتًا — اختاري من الرسالة في الدردشة" : "Free quota reached — choose an option in chat");
     postQuotaReachedVoiceChoice();
   } else {
@@ -1066,13 +1117,14 @@ function postCallEndedChoiceMessage() {
   el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
 }
 
-function startVoiceCall(engine = "natural") {
+function startVoiceCall(engine) {
   unlockSharedAudio();
   if (appState.mode !== "llm") toggleRulesMode(false);
   callState.active = true;
   callState.muted = false;
   callState.seconds = 0;
-  callState.voiceEngine = engine === "browser" ? "browser" : "natural";
+  callState.voiceNoticeShown = false;
+  callState.voiceEngine = engine ? (engine === "browser" ? "browser" : "natural") : (getSelectedTtsVoice() === "browser" ? "browser" : "natural");
   stopCallCamera();
   updateCallTimerDisplay();
   el.callTranscript.textContent = "تحدّث الآن أو اضغط زر الكاميرا ليشرح لك AI Teacher ما تراه بصوته مباشرةً...";
@@ -1101,7 +1153,7 @@ function endVoiceCall() {
   el.voiceCallModal.classList.add("hidden");
 }
 
-el.btnStartCall.addEventListener("click", () => startVoiceCall("natural"));
+el.btnStartCall.addEventListener("click", () => startVoiceCall());
 el.btnEndCall.addEventListener("click", endVoiceCall);
 el.btnToggleCallCamera?.addEventListener("click", () => {
   if (callState.cameraOn) stopCallCamera();
@@ -2556,6 +2608,17 @@ applyUserGreeting();
     const span = testBtn?.querySelector("span");
     const oldTxt = span ? span.textContent : "";
     const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+    if (getSelectedTtsVoice() === "browser") {
+      if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(phrase);
+        const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
+        utter.lang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
+        if (voice) utter.voice = voice;
+        utter.rate = getSpeechRate();
+        window.speechSynthesis.speak(utter);
+      }
+      return;
+    }
     if (testBtn) testBtn.disabled = true;
     if (span) span.textContent = isAr ? "جاري تجهيز الصوت الطبيعي..." : "Preparing natural voice...";
     unlockSharedAudio();
@@ -3190,6 +3253,9 @@ applyUserGreeting();
     const clean = saveSelectedTtsVoice(val);
     if (voiceNameSelect) voiceNameSelect.value = clean;
     if (callVoiceSelect) callVoiceSelect.value = clean;
+    if (typeof callState === "object") {
+      callState.voiceEngine = clean === "browser" ? "browser" : "natural";
+    }
   }
   syncVoiceSelectors(getSelectedTtsVoice());
   voiceNameSelect?.addEventListener("change", () => syncVoiceSelectors(voiceNameSelect.value));
@@ -3740,11 +3806,11 @@ applyUserGreeting();
 
     // Update voice labels for Arabic / English
     const voiceLabelsFull = lang === "en"
-      ? { Aoede: "Aoede — Female (Warm)", Kore: "Kore — Female (Clear)", Zephyr: "Zephyr — Female (Smooth)", Puck: "Puck — Young Male (Lively)", Charon: "Charon — Male (Deep)", Fenrir: "Fenrir — Male (Strong)" }
-      : { Aoede: "Aoede — بنت (دافئ وهادئ)", Kore: "Kore — بنت (واضح وحيوي)", Zephyr: "Zephyr — بنت (سلس وعصري)", Puck: "Puck — شاب / ولد (نشيط ومرح)", Charon: "Charon — راجل (عميق وهادئ)", Fenrir: "Fenrir — راجل (قوي وواثق)" };
+      ? { browser: "Default Voice (Free & Unlimited)", Aoede: "Aoede — Female (Warm)", Kore: "Kore — Female (Clear)", Zephyr: "Zephyr — Female (Smooth)", Puck: "Puck — Young Male (Lively)", Charon: "Charon — Male (Deep)", Fenrir: "Fenrir — Male (Strong)" }
+      : { browser: "الصوت الافتراضي (مجاني بلا حدود)", Aoede: "Aoede — بنت (دافئ وهادئ)", Kore: "Kore — بنت (واضح وحيوي)", Zephyr: "Zephyr — بنت (سلس وعصري)", Puck: "Puck — شاب / ولد (نشيط ومرح)", Charon: "Charon — راجل (عميق وهادئ)", Fenrir: "Fenrir — راجل (قوي وواثق)" };
     const voiceLabelsShort = lang === "en"
-      ? { Aoede: "Female — Aoede", Kore: "Female — Kore", Zephyr: "Female — Zephyr", Puck: "Boy — Puck", Charon: "Man — Charon", Fenrir: "Man — Fenrir" }
-      : { Aoede: "بنت — Aoede", Kore: "بنت — Kore", Zephyr: "بنت — Zephyr", Puck: "شاب — Puck", Charon: "راجل — Charon", Fenrir: "راجل — Fenrir" };
+      ? { browser: "Default (Free)", Aoede: "Female — Aoede", Kore: "Female — Kore", Zephyr: "Female — Zephyr", Puck: "Boy — Puck", Charon: "Man — Charon", Fenrir: "Man — Fenrir" }
+      : { browser: "افتراضي (مجاني)", Aoede: "بنت — Aoede", Kore: "بنت — Kore", Zephyr: "بنت — Zephyr", Puck: "شاب — Puck", Charon: "راجل — Charon", Fenrir: "راجل — Fenrir" };
     if (voiceNameSelect) {
       Object.keys(voiceLabelsFull).forEach((k) => {
         const o = voiceNameSelect.querySelector(`option[value="${k}"]`);
