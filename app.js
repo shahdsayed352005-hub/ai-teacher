@@ -2575,14 +2575,27 @@ applyUserGreeting();
         statusEl.className = "text-[11px] text-center font-medium text-emerald-400";
       }
     } else {
-      const reason = window.__lastTtsError ? `\n(${window.__lastTtsError})` : "";
-      if (statusEl) {
-        statusEl.textContent = (isAr ? "فشل التشغيل: " : "Playback failed: ") + (window.__lastTtsError || "unknown");
-        statusEl.className = "text-[11px] text-center font-medium text-rose-400";
+      const isQuota = String(window.__lastTtsError || "").includes("HTTP 429");
+      if (isQuota) {
+        if (statusEl) {
+          statusEl.textContent = isAr
+            ? "انتهى الحد المجاني للصوت الطبيعي مؤقتًا — سيتجدد تلقائيًا قريبًا."
+            : "Free natural voice quota temporarily reached — it will renew soon.";
+          statusEl.className = "text-[11px] text-center font-medium text-amber-400";
+        }
+        if (typeof postQuotaReachedVoiceChoice === "function") {
+          postQuotaReachedVoiceChoice();
+        }
+      } else {
+        const reason = window.__lastTtsError ? `\n(${window.__lastTtsError})` : "";
+        if (statusEl) {
+          statusEl.textContent = (isAr ? "فشل التشغيل: " : "Playback failed: ") + (window.__lastTtsError || "unknown");
+          statusEl.className = "text-[11px] text-center font-medium text-rose-400";
+        }
+        alert(isAr
+          ? `تعذّر تشغيل الصوت الطبيعي حاليًا.${reason}`
+          : `Natural voice is temporarily unavailable.${reason}`);
       }
-      alert(isAr
-        ? `تعذّر تشغيل الصوت الطبيعي حاليًا.${reason}`
-        : `Natural voice is temporarily unavailable.${reason}`);
     }
   });
 
