@@ -632,8 +632,9 @@ function formatBotMarkdown(text) {
     return stash(`<div class="ai-svg-diagram my-3 p-3 rounded-2xl bg-slate-950 border border-indigo-500/30 overflow-x-auto max-w-full" dir="ltr">${safeSvg.trim()}</div>`);
   });
   // حماية الأكواد حتى لا تتحوّل الروابط بداخلها إلى <a>
+  const codeFontStyle = "direction:ltr;text-align:left;unicode-bidi:isolate;font-family:ui-monospace,'Cascadia Code','Courier New','Cairo','Segoe UI',Tahoma,Arial,sans-serif;";
   html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
-    stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr" style="unicode-bidi:isolate;"><code class="block whitespace-pre" dir="ltr">${code.trim()}</code></pre>`)
+    stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto border border-zinc-800 text-left max-w-full" dir="ltr" style="${codeFontStyle}"><code class="block whitespace-pre" dir="ltr" style="${codeFontStyle}">${code.trim()}</code></pre>`)
   );
   html = html.replace(/`([^`]+)`/g, (_, code) =>
     stash(`<code class="px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 font-mono text-xs">${code}</code>`)
@@ -648,12 +649,32 @@ function formatBotMarkdown(text) {
     const trail = url.slice(cleanUrl.length);
     return stash(`<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 underline underline-offset-2 break-all" dir="ltr">${cleanUrl}</a>`) + trail;
   });
+  // عرض المعادلات الرياضية ($$...$$ و $...$) بشكل منسق LTR بدون عكس في العربي
+  const formatMathExpr = (expr) => expr
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1 / $2)")
+    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
+    .replace(/\\times/g, "×")
+    .replace(/\\div/g, "÷")
+    .replace(/\\pm/g, "±")
+    .replace(/\\neq/g, "≠")
+    .replace(/\\leq/g, "≤")
+    .replace(/\\geq/g, "≥")
+    .replace(/\\cdot/g, "·")
+    .trim();
+  html = html.replace(/\$\$([^$]+?)\$\$/g, (_, expr) =>
+    stash(`<div class="my-2 px-3 py-2 rounded-lg bg-slate-900/90 border border-indigo-500/30 text-indigo-200 font-semibold text-sm text-center overflow-x-auto" dir="ltr" style="unicode-bidi:isolate;">${formatMathExpr(expr)}</div>`)
+  );
+  html = html.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+    if (!/[=+\-*/^×÷≠≤≥\\0-9a-zA-Z]/.test(expr)) return `$${expr}$`;
+    return stash(`<span class="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 font-semibold text-xs" dir="ltr" style="unicode-bidi:isolate;">${formatMathExpr(expr)}</span>`);
+  });
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
   html = html.replace(/^### (.+)$/gm, '<h3 class="text-sm font-bold text-indigo-300 mt-3 mb-1">$1</h3>');
   html = html.replace(/^## (.+)$/gm, '<h2 class="text-base font-extrabold text-indigo-200 mt-3 mb-1.5">$1</h2>');
   html = html.replace(/^# (.+)$/gm, '<h1 class="text-lg font-extrabold text-white mt-2 mb-2">$1</h1>');
   html = html.replace(/^&gt; (.+)$/gm, '<div class="ai-callout my-2 px-3 py-2 rounded-lg bg-indigo-950/60 border-r-4 border-indigo-500 text-zinc-100">$1</div>');
-  html = html.replace(/^- (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5"><span class="text-indigo-400 mt-1">•</span><span>$1</span></div>');
+  html = html.replace(/^\s*(?:---|\*\*\*)\s*$/gm, '<hr class="my-3 border-zinc-700/60" />');
+  html = html.replace(/^[-*] (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5"><span class="text-indigo-400 mt-1">•</span><span>$1</span></div>');
   codeTokens.forEach((frag, i) => {
     html = html.replace(`@@CODE_${i}@@`, () => frag);
   });
