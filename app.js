@@ -86,26 +86,64 @@ function getTurnText(turn) {
   return textPart ? textPart.text : "";
 }
 
-function saveCurrentConversation() {
+const ACTIVE_CHAT_STORAGE_KEY = "ai_teacher_active_chat_v1";
+
+function setActiveChatId(id) {
+  appState.activeChatId = id || null;
+  try {
+    if (id) localStorage.setItem(ACTIVE_CHAT_STORAGE_KEY, String(id));
+    else localStorage.removeItem(ACTIVE_CHAT_STORAGE_KEY);
+  } catch {}
+}
+
+function getActiveChatIdFromStorage() {
+  try { return localStorage.getItem(ACTIVE_CHAT_STORAGE_KEY) || null; } catch { return null; }
+}
+
+function saveCurrentConversation(isAutoSave = false) {
   if (appState.conversationHistory.length === 0) return;
   const firstUserTurn = appState.conversationHistory.find(t => t.role === "user");
   const firstUserMsg = firstUserTurn ? getTurnText(firstUserTurn) : "محادثة بدون عنوان";
-  const title = (firstUserMsg || "محادثة بصورة").slice(0, 38) + (firstUserMsg.length > 38 ? "..." : "");
+  const fallbackTitle = (firstUserMsg || "محادثة بصورة").slice(0, 38) + (firstUserMsg.length > 38 ? "..." : "");
   const lightweightHistory = appState.conversationHistory.map(t => ({
     role: t.role,
     parts: [{ text: getTurnText(t) || "[صورة مرفقة]" }]
   }));
   const saved = loadSavedChats();
-  const id = Date.now().toString();
-  appState.activeChatId = id;
-  saved.unshift({
-    id,
-    title,
-    createdAt: new Date().toLocaleString("ar-EG"),
-    history: lightweightHistory
-  });
-  persistSavedChats(saved.slice(0, 25));
+  const existingIdx = appState.activeChatId ? saved.findIndex(c => c.id === appState.activeChatId) : -1;
+  const nowStr = new Date().toLocaleString("ar-EG");
+
+  if (existingIdx !== -1) {
+    const existing = saved.splice(existingIdx, 1)[0];
+    saved.unshift({
+      ...existing,
+      title: existing.title || fallbackTitle,
+      updatedAt: nowStr,
+      history: lightweightHistory
+    });
+    setActiveChatId(existing.id);
+  } else if (!isAutoSave) {
+    const id = Date.now().toString();
+    setActiveChatId(id);
+    saved.unshift({
+      id,
+      title: fallbackTitle,
+      createdAt: nowStr,
+      updatedAt: nowStr,
+      history: lightweightHistory
+    });
+  } else {
+    return;
+  }
+
+  persistSavedChats(saved.slice(0, 30));
   renderSavedChats(el.chatSearchInput?.value || "");
+}
+
+function autoSaveActiveChatIfNeeded() {
+  if (appState.activeChatId && appState.conversationHistory.length > 0) {
+    saveCurrentConversation(true);
+  }
 }
 
 // =========================================================================
@@ -623,7 +661,7 @@ function formatBotMarkdown(text) {
 }
 
 async function streamTextIntoElement(targetEl, fullText) {
-  if (/```(?:quiz|flashcards|svg)\b/i.test(fullText)) {
+  if (/```(?:quiz|flashcards|svg)\b/i.test(fullText) || (targetEl?.dataset?.instantRender === "1")) {
     targetEl.innerHTML = formatBotMarkdown(fullText);
     if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(targetEl);
     el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
@@ -1813,13 +1851,7 @@ function renderSavedChats(filterText = "") {
       if (e.target.closest("[data-delete-id]")) return;
       const target = loadSavedChats().find(c => c.id === row.dataset.loadId);
       if (!target) return;
-      appState.activeChatId = target.id;
-      appState.conversationHistory = target.history;
-      clearChatUiOnly();
-      for (const turn of target.history) {
-        createMessageBubble(turn.role === "user" ? "user" : "bot", getTurnText(turn), "");
-      }
-      renderSavedChats(el.chatSearchInput?.value || "");
+      openSavedChat(target);
       closeDrawer();
     });
   });
@@ -1827,8 +1859,10 @@ function renderSavedChats(filterText = "") {
   el.savedChatsList.querySelectorAll("[data-delete-id]").forEach(btn => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const filteredList = loadSavedChats().filter(c => c.id !== btn.dataset.deleteId);
+      const delId = btn.dataset.deleteId;
+      const filteredList = loadSavedChats().filter(c => c.id !== delId);
       persistSavedChats(filteredList);
+      if (appState.activeChatId === delId) setActiveChatId(null);
       renderSavedChats(el.chatSearchInput?.value || "");
     });
   });
@@ -1842,8 +1876,19 @@ function clearChatUiOnly() {
   });
 }
 
+function openSavedChat(target) {
+  if (!target) return;
+  setActiveChatId(target.id);
+  appState.conversationHistory = Array.isArray(target.history) ? target.history.map(t => ({ ...t })) : [];
+  clearChatUiOnly();
+  for (const turn of appState.conversationHistory) {
+    createMessageBubble(turn.role === "user" ? "user" : "bot", getTurnText(turn), "");
+  }
+  renderSavedChats(el.chatSearchInput?.value || "");
+}
+
 function startNewChat() {
-  appState.activeChatId = null;
+  setActiveChatId(null);
   appState.conversationHistory = [];
   clearPendingImage();
   clearChatUiOnly();
@@ -1914,8 +1959,17 @@ async function extractTextFromPdfFile(file, maxPages = 30, maxChars = 14000) {
 }
 
 function exportBubbleAsPdf(bubbleEl, title = "AI Teacher") {
-  const cloned = bubbleEl.cloneNode(true);
-  cloned.querySelectorAll("button").forEach((b) => b.remove());
+  if (bubbleEl?.dataset?.streaming === "1") {
+    alert("استنى لحظة لحد ما الرد يخلص بالكامل وبعدين اضغط PDF.");
+    return;
+  }
+  const cloned = document.createElement("div");
+  if (bubbleEl?.dataset?.fullMarkdown) {
+    cloned.innerHTML = formatBotMarkdown(bubbleEl.dataset.fullMarkdown);
+  } else {
+    cloned.innerHTML = bubbleEl.innerHTML;
+  }
+  cloned.querySelectorAll("button, .animate-pulse").forEach((b) => b.remove());
   // استخراج أول عنوان تلقائياً ليظهر في الغلاف العلوي
   const firstHeading = cloned.querySelector("h1, h2");
   let docTitle = title;
@@ -2128,7 +2182,13 @@ function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl =
       bubble.appendChild(textNode);
     }
   } else {
-    bubble.innerHTML = initialText ? formatBotMarkdown(initialText) : "";
+    if (initialText) {
+      bubble.dataset.fullMarkdown = initialText;
+      bubble.innerHTML = formatBotMarkdown(initialText);
+      if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(bubble);
+    } else {
+      bubble.innerHTML = "";
+    }
   }
 
   row.appendChild(avatar);
@@ -2236,11 +2296,6 @@ async function handleSendMessage(text) {
     const wantsQuiz = isQuizRequest(message);
     const wantsFlashcards = isFlashcardsRequest(message);
     const wantsImageGen = isImageGenRequest(message);
-    if (wantsImageGen) {
-      const m = result.reply.match(/IMAGE_PROMPT:\s*([^\n]+)/i);
-      const engPrompt = m ? m[1].trim() : "clean colorful educational illustration, no text";
-      appendGeneratedImageCard(bubble, engPrompt);
-    }
     if (wantsPdf || wantsDiagram) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب إنشاء ملف PDF. التطبيق يدعم تصدير ردك مباشرة كملف PDF منسّق بتصميم فاخر، لذلك لا تقل أبداً أنك لا تستطيع إنشاء ملفات PDF. ابدأ بعنوان رئيسي بصيغة `# العنوان` ثم أقسام `## 1. ...` ونقاط `- ` أو مربعات ملاحظات `> ملاحظة` وأمثلة كود وملخص أخير نظيف.";
     }
@@ -2261,12 +2316,21 @@ async function handleSendMessage(text) {
       finalMessage = `[مرفق: ${pendingTextAttachment.name}]\n${pendingTextAttachment.content}\n\n${message || "حلّل هذا المرفق ولخّص أهم ما فيه."}`;
       clearPendingTextAttachment();
     }
+    bubble.dataset.streaming = "1";
+    if (wantsPdf || wantsDiagram) bubble.dataset.instantRender = "1";
     const result = await callLanguageModel(
       finalMessage, effectivePrompt, el.apiKeyInput.value,
       el.useProxyToggle.checked, attached
     );
+    bubble.dataset.fullMarkdown = result.reply || "";
 
     await streamTextIntoElement(bubble, result.reply);
+    bubble.dataset.streaming = "0";
+    if (wantsImageGen && result.reply) {
+      const m = result.reply.match(/IMAGE_PROMPT:\s*([^\n]+)/i);
+      const engPrompt = m ? m[1].trim() : "clean colorful educational illustration, no text";
+      appendGeneratedImageCard(bubble, engPrompt);
+    }
     avatar.classList.remove("spectrum-gradient");
     el.spectrumThinkingBar.classList.add("hidden");
     el.spectrumInputShell.classList.remove("is-active");
@@ -2286,6 +2350,7 @@ async function handleSendMessage(text) {
       bubble.appendChild(actionWrap);
       if (window.lucide) window.lucide.createIcons();
     }
+    autoSaveActiveChatIfNeeded();
     if (typeof maybePromptForRating === "function") maybePromptForRating();
     if (activeToolMode === "canvas" && result.reply && typeof openCanvasWithContent === "function") {
       openCanvasWithContent(result.reply);
@@ -2352,6 +2417,13 @@ async function autoDetectSecureProxy() {
 }
 
 renderSavedChats();
+(function restoreLastActiveSavedChat() {
+  const lastId = getActiveChatIdFromStorage();
+  if (!lastId) return;
+  const target = loadSavedChats().find(c => c.id === lastId);
+  if (target) openSavedChat(target);
+  else setActiveChatId(null);
+})();
 updateApiBadge();
 autoDetectSecureProxy();
 if (window.lucide) window.lucide.createIcons();
