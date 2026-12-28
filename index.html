@@ -784,51 +784,117 @@
     </div>
   </div>
 
-  <!-- نافذة تعديل الصورة (Client-Side Image Editor) -->
-  <div id="imageEditorModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+  <!-- نافذة تعديل الصورة المطوّرة (Pro Client-Side Image Editor) -->
+  <div id="imageEditorModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-3xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
       <div class="px-5 py-3.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <i data-lucide="image" class="w-5 h-5 text-indigo-400"></i>
-          <h3 class="text-sm font-bold text-zinc-100">محرر الصور السريع</h3>
+          <h3 class="text-sm font-bold text-zinc-100">محرر الصور الاحترافي</h3>
         </div>
-        <button id="btnCloseEditor" type="button" aria-label="إغلاق المحرر" class="w-8 h-8 rounded-full hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button id="btnEditorUndo" type="button" title="تراجع عن آخر حركة" class="px-2.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1 transition-colors">
+            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i><span>تراجع</span>
+          </button>
+          <button id="btnCloseEditor" type="button" aria-label="إغلاق المحرر" class="w-8 h-8 rounded-full hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
       </div>
 
       <div class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-        <div class="md:col-span-7 bg-zinc-900 rounded-2xl border border-zinc-800 p-2 flex items-center justify-center min-h-[240px]">
-          <canvas id="editorCanvas" class="max-w-full max-h-[340px] rounded-xl"></canvas>
+        <div class="md:col-span-7 bg-zinc-900 rounded-2xl border border-zinc-800 p-2 flex flex-col items-center justify-center min-h-[260px]">
+          <canvas id="editorCanvas" class="max-w-full max-h-[380px] rounded-xl touch-none select-none"></canvas>
+          <p id="editorHint" class="text-[11px] text-zinc-400 mt-2 text-center hidden"></p>
         </div>
 
         <div class="md:col-span-5 space-y-3 text-xs">
-          <div>
-            <div class="flex justify-between mb-1"><span class="text-zinc-300">السطوع</span><span id="valBrightness" class="font-mono text-indigo-300">100%</span></div>
-            <input id="filterBrightness" type="range" min="40" max="180" value="100" class="w-full accent-indigo-500" />
-          </div>
-          <div>
-            <div class="flex justify-between mb-1"><span class="text-zinc-300">التباين</span><span id="valContrast" class="font-mono text-indigo-300">100%</span></div>
-            <input id="filterContrast" type="range" min="40" max="180" value="100" class="w-full accent-indigo-500" />
-          </div>
-          <div>
-            <div class="flex justify-between mb-1"><span class="text-zinc-300">التشبّع</span><span id="valSaturate" class="font-mono text-indigo-300">100%</span></div>
-            <input id="filterSaturate" type="range" min="0" max="200" value="100" class="w-full accent-indigo-500" />
-          </div>
-          <div>
-            <div class="flex justify-between mb-1"><span class="text-zinc-300">تمويه (Blur)</span><span id="valBlur" class="font-mono text-indigo-300">0px</span></div>
-            <input id="filterBlur" type="range" min="0" max="10" value="0" class="w-full accent-indigo-500" />
+          <!-- تبويبات الأدوات -->
+          <div class="grid grid-cols-3 gap-1.5 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+            <button id="editorTabFilters" type="button" class="py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition-colors">فلاتر</button>
+            <button id="editorTabDraw" type="button" class="py-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800 font-semibold transition-colors">رسم/إخفاء</button>
+            <button id="editorTabText" type="button" class="py-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800 font-semibold transition-colors">كتابة نص</button>
           </div>
 
-          <div class="flex flex-wrap gap-1.5 pt-1">
-            <button id="btnToggleGray" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">أبيض وأسود</button>
-            <button id="btnToggleSepia" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">كلاسيكي</button>
-            <button id="btnRotateRight" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">
-              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i><span>تدوير</span>
-            </button>
-            <button id="btnFlipH" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">
-              <i data-lucide="flip-horizontal" class="w-3.5 h-3.5"></i><span>قلب</span>
-            </button>
+          <!-- لوحة الفلاتر -->
+          <div id="editorPanelFilters" class="space-y-2.5">
+            <div>
+              <div class="flex justify-between mb-1"><span class="text-zinc-300">السطوع</span><span id="valBrightness" class="font-mono text-indigo-300">100%</span></div>
+              <input id="filterBrightness" type="range" min="40" max="180" value="100" class="w-full accent-indigo-500" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span class="text-zinc-300">التباين</span><span id="valContrast" class="font-mono text-indigo-300">100%</span></div>
+              <input id="filterContrast" type="range" min="40" max="180" value="100" class="w-full accent-indigo-500" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span class="text-zinc-300">التشبّع</span><span id="valSaturate" class="font-mono text-indigo-300">100%</span></div>
+              <input id="filterSaturate" type="range" min="0" max="200" value="100" class="w-full accent-indigo-500" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span class="text-zinc-300">تمويه (Blur)</span><span id="valBlur" class="font-mono text-indigo-300">0px</span></div>
+              <input id="filterBlur" type="range" min="0" max="10" value="0" class="w-full accent-indigo-500" />
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button id="btnToggleGray" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">أبيض وأسود</button>
+              <button id="btnToggleSepia" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">كلاسيكي</button>
+              <button id="btnToggleInvert" type="button" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">عكس ألوان</button>
+              <button id="btnPresetScan" type="button" class="px-2.5 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-700 hover:bg-emerald-900 text-emerald-200 font-bold">توضيح النص</button>
+              <button id="btnRotateRight" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i><span>تدوير</span>
+              </button>
+              <button id="btnFlipH" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-indigo-500 text-zinc-200 font-semibold">
+                <i data-lucide="flip-horizontal" class="w-3.5 h-3.5"></i><span>قلب</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- لوحة الرسم والإخفاء (بديل شيل الجزء/طمس) -->
+          <div id="editorPanelDraw" class="hidden space-y-2.5">
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="btnDrawModeBrush" type="button" class="py-1.5 rounded-xl bg-indigo-950 border border-indigo-500 text-indigo-200 font-bold">قلم رسم</button>
+              <button id="btnDrawModeRect" type="button" class="py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 font-semibold">تغطية مستطيل</button>
+              <button id="btnDrawModeBlur" type="button" class="py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 font-semibold">طمس جزء</button>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-zinc-300 font-semibold" for="editorBrushColor">اللون</label>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-quick-color="#ffffff" class="w-5 h-5 rounded-full bg-white border border-zinc-500" title="أبيض (مسح)"></button>
+                <button type="button" data-quick-color="#000000" class="w-5 h-5 rounded-full bg-black border border-zinc-500" title="أسود"></button>
+                <button type="button" data-quick-color="#ef4444" class="w-5 h-5 rounded-full bg-red-500 border border-zinc-500" title="أحمر"></button>
+                <button type="button" data-quick-color="#facc15" class="w-5 h-5 rounded-full bg-yellow-400 border border-zinc-500" title="أصفر"></button>
+                <button type="button" data-quick-color="#3b82f6" class="w-5 h-5 rounded-full bg-blue-500 border border-zinc-500" title="أزرق"></button>
+                <input id="editorBrushColor" type="color" value="#ffffff" class="w-7 h-6 rounded bg-transparent border-0 cursor-pointer" />
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span class="text-zinc-300">حجم القلم</span><span id="valBrushSize" class="font-mono text-indigo-300">16px</span></div>
+              <input id="editorBrushSize" type="range" min="2" max="60" value="16" class="w-full accent-indigo-500" />
+            </div>
+            <button id="btnClearDrawings" type="button" class="w-full py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 text-zinc-300 font-semibold">مسح كل الرسم</button>
+          </div>
+
+          <!-- لوحة الكتابة على الصورة -->
+          <div id="editorPanelText" class="hidden space-y-2.5">
+            <input id="editorTextInput" type="text" placeholder="اكتب النص المراد إضافته على الصورة..." class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 focus:border-indigo-500 text-zinc-100 outline-none text-xs" />
+            <div class="grid grid-cols-2 gap-2">
+              <div class="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5">
+                <span class="text-zinc-300">لون النص</span>
+                <input id="editorTextColor" type="color" value="#111827" class="w-6 h-5 rounded cursor-pointer bg-transparent" />
+              </div>
+              <div class="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5">
+                <span class="text-zinc-300">خلفية</span>
+                <input id="editorTextBgColor" type="color" value="#ffffff" class="w-6 h-5 rounded cursor-pointer bg-transparent" />
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input id="editorTextHasBg" type="checkbox" checked class="accent-indigo-500" />
+              <span>وضع مربع خلفية تحت النص (ممتاز لتعديل الجداول)</span>
+            </label>
+            <div>
+              <div class="flex justify-between mb-1"><span class="text-zinc-300">حجم الخط</span><span id="valTextSize" class="font-mono text-indigo-300">26px</span></div>
+              <input id="editorTextSize" type="range" min="12" max="72" value="26" class="w-full accent-indigo-500" />
+            </div>
+            <button id="btnClearTexts" type="button" class="w-full py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 text-zinc-300 font-semibold">مسح كل النصوص</button>
           </div>
 
           <div class="flex flex-col gap-2 pt-2 border-t border-zinc-800">

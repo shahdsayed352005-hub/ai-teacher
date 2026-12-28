@@ -313,6 +313,226 @@ function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+
+// ===== الميزات التعليمية المجانية الإضافية: امتحانات تفاعلية + بطاقات حفظ + توليد صور مجانية =====
+function isQuizRequest(text) {
+  if (!text) return false;
+  return /(?:امتحان|اختبار|كويز|quiz|mcq|اختيار\s*من\s*متعدد|اختبرني)/i.test(text) &&
+    /(?:اعمل|اعملي|اصنع|انشئ|أنشئ|اختبرني|كويز|تفاعلي|امتحان|اختبار|create|make|give|quiz|test)/i.test(text);
+}
+
+function isFlashcardsRequest(text) {
+  if (!text) return false;
+  return /(?:بطاقات\s*حفظ|بطاقات\s*مراجعة|فلاش\s*كارد|flashcards?|flash\s*cards)/i.test(text);
+}
+
+function isImageGenRequest(text) {
+  if (!text) return false;
+  if (/(?:مخطط|خريطة\s*ذهنية|انسيابي|flowchart|diagram|svg|pdf)/i.test(text)) return false;
+  return /(?:ارسم|ارسمل|ولّد|ولد|صمّم|صمم|اعمل|اعملي|draw|generate|create|make)/i.test(text) &&
+    /(?:صورة|رسمة|غلاف|بوستر|خلفية|مشهد|image|picture|illustration|poster|cover|artwork)/i.test(text);
+}
+
+function hydrateInteractiveWidgets(container) {
+  // 1) تفعيل الامتحانات التفاعلية
+  container.querySelectorAll(".ai-quiz-placeholder[data-payload]").forEach((node) => {
+    try {
+      const data = JSON.parse(decodeURIComponent(node.getAttribute("data-payload")));
+      if (!data || !Array.isArray(data.questions) || !data.questions.length) return;
+      const qs = data.questions;
+      let score = 0;
+      let answered = 0;
+
+      node.className = "my-3 p-3.5 rounded-2xl bg-slate-900/90 border border-indigo-500/40 text-zinc-100 space-y-3";
+      node.removeAttribute("data-payload");
+
+      const header = document.createElement("div");
+      header.className = "flex items-center justify-between gap-2 pb-2 border-b border-zinc-800";
+      const titleEl = document.createElement("div");
+      titleEl.className = "font-extrabold text-sm text-indigo-300";
+      titleEl.textContent = `📝 ${data.title || "اختبار تفاعلي"}`;
+      const scoreEl = document.createElement("span");
+      scoreEl.className = "text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-950 text-indigo-200 border border-indigo-700/60";
+      scoreEl.textContent = `0 / ${qs.length}`;
+      header.appendChild(titleEl);
+      header.appendChild(scoreEl);
+      node.appendChild(header);
+
+      qs.forEach((item, qi) => {
+        const card = document.createElement("div");
+        card.className = "p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-2";
+        const qText = document.createElement("div");
+        qText.className = "text-xs font-bold text-white leading-relaxed";
+        qText.textContent = `${qi + 1}. ${item.q || ""}`;
+        card.appendChild(qText);
+
+        const optsWrap = document.createElement("div");
+        optsWrap.className = "grid grid-cols-1 gap-1.5";
+        const expEl = document.createElement("div");
+        expEl.className = "hidden text-[11.5px] px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300";
+        let locked = false;
+
+        (item.options || []).forEach((optText, oi) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "w-full text-start px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-200 transition-colors cursor-pointer";
+          btn.textContent = optText;
+          btn.addEventListener("click", () => {
+            if (locked) return;
+            locked = true;
+            answered += 1;
+            const correctIdx = Number(item.answer);
+            const isCorrect = oi === correctIdx;
+            if (isCorrect) {
+              score += 1;
+              btn.className = "w-full text-start px-3 py-1.5 rounded-lg bg-emerald-900/70 border border-emerald-500 text-xs text-emerald-100 font-bold";
+            } else {
+              btn.className = "w-full text-start px-3 py-1.5 rounded-lg bg-rose-900/70 border border-rose-500 text-xs text-rose-100 font-bold";
+              const correctBtn = optsWrap.children[correctIdx];
+              if (correctBtn) {
+                correctBtn.className = "w-full text-start px-3 py-1.5 rounded-lg bg-emerald-900/60 border border-emerald-500/80 text-xs text-emerald-100 font-bold";
+              }
+            }
+            scoreEl.textContent = `${score} / ${qs.length}`;
+            expEl.textContent = `${isCorrect ? "✅ إجابة صحيحة! " : "❌ إجابة خاطئة. "}${item.explain || ""}`;
+            expEl.classList.remove("hidden");
+          });
+          optsWrap.appendChild(btn);
+        });
+
+        card.appendChild(optsWrap);
+        card.appendChild(expEl);
+        node.appendChild(card);
+      });
+    } catch {}
+  });
+
+  // 2) تفعيل بطاقات الحفظ والمراجعة (Flashcards)
+  container.querySelectorAll(".ai-flashcards-placeholder[data-payload]").forEach((node) => {
+    try {
+      const data = JSON.parse(decodeURIComponent(node.getAttribute("data-payload")));
+      if (!data || !Array.isArray(data.cards) || !data.cards.length) return;
+      const cards = data.cards;
+      let idx = 0;
+      let flipped = false;
+
+      node.className = "my-3 p-3.5 rounded-2xl bg-slate-900/90 border border-amber-500/40 text-zinc-100 space-y-2.5";
+      node.removeAttribute("data-payload");
+
+      const header = document.createElement("div");
+      header.className = "flex items-center justify-between gap-2";
+      const titleEl = document.createElement("div");
+      titleEl.className = "font-extrabold text-sm text-amber-300";
+      titleEl.textContent = `🗂️ ${data.title || "بطاقات الحفظ"}`;
+      const counterEl = document.createElement("span");
+      counterEl.className = "text-xs font-mono text-zinc-400";
+      header.appendChild(titleEl);
+      header.appendChild(counterEl);
+
+      const cardBtn = document.createElement("button");
+      cardBtn.type = "button";
+      cardBtn.className = "w-full min-h-[110px] p-4 rounded-xl bg-zinc-950 border-2 border-amber-500/30 hover:border-amber-400/70 transition-colors text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer";
+      const faceTag = document.createElement("span");
+      faceTag.className = "text-[10.5px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full";
+      const faceText = document.createElement("div");
+      faceText.className = "text-sm font-bold leading-relaxed text-white";
+      cardBtn.appendChild(faceTag);
+      cardBtn.appendChild(faceText);
+
+      const nav = document.createElement("div");
+      nav.className = "flex items-center justify-between gap-2";
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.className = "px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200";
+      prevBtn.textContent = "← السابقة";
+      const flipBtn = document.createElement("button");
+      flipBtn.type = "button";
+      flipBtn.className = "px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-xs font-bold text-white";
+      flipBtn.textContent = "اقلب البطاقة";
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200";
+      nextBtn.textContent = "التالية →";
+      nav.appendChild(prevBtn);
+      nav.appendChild(flipBtn);
+      nav.appendChild(nextBtn);
+
+      const render = () => {
+        const c = cards[idx];
+        counterEl.textContent = `${idx + 1} / ${cards.length}`;
+        if (!flipped) {
+          faceTag.textContent = "السؤال / المصطلح";
+          faceTag.className = "text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700/50";
+          faceText.textContent = c.front || "";
+        } else {
+          faceTag.textContent = "الإجابة / التعريف";
+          faceTag.className = "text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50";
+          faceText.textContent = c.back || "";
+        }
+      };
+
+      const doFlip = () => { flipped = !flipped; render(); };
+      cardBtn.addEventListener("click", doFlip);
+      flipBtn.addEventListener("click", doFlip);
+      prevBtn.addEventListener("click", () => { idx = (idx - 1 + cards.length) % cards.length; flipped = false; render(); });
+      nextBtn.addEventListener("click", () => { idx = (idx + 1) % cards.length; flipped = false; render(); });
+
+      node.appendChild(header);
+      node.appendChild(cardBtn);
+      node.appendChild(nav);
+      render();
+    } catch {}
+  });
+}
+
+function appendGeneratedImageCard(bubble, promptEn) {
+  const cleanPrompt = String(promptEn || "").trim().slice(0, 320);
+  if (!cleanPrompt) return;
+  const seed = Math.floor(Math.random() * 999999);
+  const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=768&height=512&nologo=true&seed=${seed}`;
+
+  const wrap = document.createElement("div");
+  wrap.className = "mt-3 p-2.5 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-2";
+  const status = document.createElement("div");
+  status.className = "text-xs text-indigo-300 text-center py-4";
+  status.textContent = "جاري توليد الصورة التعليمية مجاناً... ⏳";
+
+  const img = document.createElement("img");
+  img.alt = "صورة تعليمية مولّدة";
+  img.className = "hidden w-full rounded-xl border border-zinc-800 object-cover";
+  img.loading = "eager";
+
+  const actions = document.createElement("div");
+  actions.className = "hidden flex items-center justify-between gap-2 pt-1";
+  const dlLink = document.createElement("a");
+  dlLink.href = imgUrl;
+  dlLink.target = "_blank";
+  dlLink.rel = "noopener noreferrer";
+  dlLink.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold";
+  dlLink.textContent = "فتح / حفظ الصورة";
+  const note = document.createElement("span");
+  note.className = "text-[10.5px] text-zinc-400";
+  note.textContent = "خدمة توليد مجانية (Pollinations)";
+  actions.appendChild(dlLink);
+  actions.appendChild(note);
+
+  img.onload = () => {
+    status.classList.add("hidden");
+    img.classList.remove("hidden");
+    actions.classList.remove("hidden");
+  };
+  img.onerror = () => {
+    status.textContent = "الخدمة المجانية لتوليد الصور مزدحمة الآن — جرّب مرة أخرى بعد لحظات.";
+    status.className = "text-xs text-amber-300 text-center py-3";
+  };
+
+  wrap.appendChild(status);
+  wrap.appendChild(img);
+  wrap.appendChild(actions);
+  bubble.appendChild(wrap);
+  img.src = imgUrl;
+}
+
 function formatBotMarkdown(text) {
   let html = escapeHtml(text);
   const codeTokens = [];
@@ -321,6 +541,24 @@ function formatBotMarkdown(text) {
     codeTokens.push(fragment);
     return id;
   };
+  // عرض مخططات SVG الآمنة مباشرة كرسوم تخطيطية احترافية داخل المحادثة والـ PDF
+  html = html.replace(/```svg\s*\n([\s\S]*?)```/gi, (_, rawSvg) => {
+    const unescaped = rawSvg
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&");
+    const safeSvg = unescaped
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+      .replace(/\son\w+\s*=\s*(".*?"|'.*?'|[^\s>]+)/gi, "")
+      .replace(/javascript:/gi, "");
+    if (!/<svg[\s>]/i.test(safeSvg)) {
+      return stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr"><code class="block whitespace-pre">${rawSvg.trim()}</code></pre>`);
+    }
+    return stash(`<div class="ai-svg-diagram my-3 p-3 rounded-2xl bg-slate-950 border border-indigo-500/30 overflow-x-auto max-w-full" dir="ltr">${safeSvg.trim()}</div>`);
+  });
   // حماية الأكواد حتى لا تتحوّل الروابط بداخلها إلى <a>
   html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
     stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr" style="unicode-bidi:isolate;"><code class="block whitespace-pre" dir="ltr">${code.trim()}</code></pre>`)
@@ -339,6 +577,10 @@ function formatBotMarkdown(text) {
     return stash(`<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 underline underline-offset-2 break-all" dir="ltr">${cleanUrl}</a>`) + trail;
   });
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
+  html = html.replace(/^### (.+)$/gm, '<h3 class="text-sm font-bold text-indigo-300 mt-3 mb-1">$1</h3>');
+  html = html.replace(/^## (.+)$/gm, '<h2 class="text-base font-extrabold text-indigo-200 mt-3 mb-1.5">$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h1 class="text-lg font-extrabold text-white mt-2 mb-2">$1</h1>');
+  html = html.replace(/^&gt; (.+)$/gm, '<div class="ai-callout my-2 px-3 py-2 rounded-lg bg-indigo-950/60 border-r-4 border-indigo-500 text-zinc-100">$1</div>');
   html = html.replace(/^- (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5"><span class="text-indigo-400 mt-1">•</span><span>$1</span></div>');
   codeTokens.forEach((frag, i) => {
     html = html.replace(`@@CODE_${i}@@`, () => frag);
@@ -356,6 +598,7 @@ async function streamTextIntoElement(targetEl, fullText) {
     await new Promise(r => setTimeout(r, 20));
   }
   targetEl.innerHTML = formatBotMarkdown(fullText);
+  if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(targetEl);
   el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
 }
 
@@ -477,6 +720,148 @@ el.imageFileInput.addEventListener("change", (e) => {
   reader.readAsDataURL(file);
 });
 
+// حالة أدوات الرسم والنص الإضافية لمحرر الصور الاحترافي
+const editorExtra = {
+  invert: false,
+  tab: "filters",      // filters | draw | text
+  drawMode: "brush",   // brush | rect | blur
+  brushColor: "#ffffff",
+  brushSize: 16,
+  history: [],         // [{ type: 'stroke'|'rect'|'blur'|'text', ... }]
+  activeStroke: null,
+  activeRect: null
+};
+
+const edEl = {
+  hint: document.getElementById("editorHint"),
+  undo: document.getElementById("btnEditorUndo"),
+  tabFilters: document.getElementById("editorTabFilters"),
+  tabDraw: document.getElementById("editorTabDraw"),
+  tabText: document.getElementById("editorTabText"),
+  panelFilters: document.getElementById("editorPanelFilters"),
+  panelDraw: document.getElementById("editorPanelDraw"),
+  panelText: document.getElementById("editorPanelText"),
+  btnInvert: document.getElementById("btnToggleInvert"),
+  btnPresetScan: document.getElementById("btnPresetScan"),
+  btnBrush: document.getElementById("btnDrawModeBrush"),
+  btnRect: document.getElementById("btnDrawModeRect"),
+  btnBlur: document.getElementById("btnDrawModeBlur"),
+  brushColor: document.getElementById("editorBrushColor"),
+  brushSize: document.getElementById("editorBrushSize"),
+  valBrushSize: document.getElementById("valBrushSize"),
+  btnClearDrawings: document.getElementById("btnClearDrawings"),
+  textInput: document.getElementById("editorTextInput"),
+  textColor: document.getElementById("editorTextColor"),
+  textBgColor: document.getElementById("editorTextBgColor"),
+  textHasBg: document.getElementById("editorTextHasBg"),
+  textSize: document.getElementById("editorTextSize"),
+  valTextSize: document.getElementById("valTextSize"),
+  btnClearTexts: document.getElementById("btnClearTexts")
+};
+
+function getCanvasPoint(e) {
+  const rect = el.editorCanvas.getBoundingClientRect();
+  const scaleX = el.editorCanvas.width / rect.width;
+  const scaleY = el.editorCanvas.height / rect.height;
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY
+  };
+}
+
+function setEditorTab(tab) {
+  editorExtra.tab = tab;
+  const tabs = [
+    [edEl.tabFilters, edEl.panelFilters, "filters"],
+    [edEl.tabDraw, edEl.panelDraw, "draw"],
+    [edEl.tabText, edEl.panelText, "text"]
+  ];
+  tabs.forEach(([btn, panel, key]) => {
+    if (!btn || !panel) return;
+    const active = key === tab;
+    panel.classList.toggle("hidden", !active);
+    btn.className = active
+      ? "py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition-colors"
+      : "py-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800 font-semibold transition-colors";
+  });
+  if (el.editorCanvas) {
+    el.editorCanvas.style.cursor = tab === "draw" ? "crosshair" : tab === "text" ? "text" : "default";
+  }
+  if (edEl.hint) {
+    if (tab === "draw") {
+      edEl.hint.textContent = "اسحب بإصبعك أو بالماوس فوق الصورة للرسم أو التغطية أو الطمس";
+      edEl.hint.classList.remove("hidden");
+    } else if (tab === "text") {
+      edEl.hint.textContent = "اكتب النص في المربع ثم اضغط في أي مكان فوق الصورة لوضعه";
+      edEl.hint.classList.remove("hidden");
+    } else {
+      edEl.hint.classList.add("hidden");
+    }
+  }
+}
+
+function setDrawMode(mode) {
+  editorExtra.drawMode = mode;
+  [[edEl.btnBrush, "brush"], [edEl.btnRect, "rect"], [edEl.btnBlur, "blur"]].forEach(([btn, key]) => {
+    if (!btn) return;
+    const active = key === mode;
+    btn.className = active
+      ? "py-1.5 rounded-xl bg-indigo-950 border border-indigo-500 text-indigo-200 font-bold"
+      : "py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 font-semibold";
+  });
+}
+
+function drawOverlayItem(ctx, item) {
+  if (item.type === "stroke" && item.points.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = item.color;
+    ctx.lineWidth = item.size;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(item.points[0].x, item.points[0].y);
+    for (let i = 1; i < item.points.length; i++) {
+      ctx.lineTo(item.points[i].x, item.points[i].y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  } else if (item.type === "rect") {
+    ctx.save();
+    ctx.fillStyle = item.color;
+    ctx.fillRect(item.x, item.y, item.w, item.h);
+    ctx.restore();
+  } else if (item.type === "blur") {
+    const x = Math.round(Math.min(item.x, item.x + item.w));
+    const y = Math.round(Math.min(item.y, item.y + item.h));
+    const w = Math.max(4, Math.round(Math.abs(item.w)));
+    const h = Math.max(4, Math.round(Math.abs(item.h)));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.filter = "blur(12px)";
+    ctx.drawImage(el.editorCanvas, 0, 0);
+    ctx.restore();
+  } else if (item.type === "text") {
+    ctx.save();
+    ctx.font = `700 ${item.size}px "Cairo", "Segoe UI", Tahoma, Arial, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    const metrics = ctx.measureText(item.text);
+    const padX = 12;
+    const padY = 8;
+    const boxW = metrics.width + padX * 2;
+    const boxH = item.size + padY * 2;
+    if (item.hasBg) {
+      ctx.fillStyle = item.bgColor;
+      ctx.fillRect(item.x - boxW / 2, item.y - boxH / 2, boxW, boxH);
+    }
+    ctx.fillStyle = item.color;
+    ctx.fillText(item.text, item.x, item.y);
+    ctx.restore();
+  }
+}
+
 function renderEditorCanvas() {
   if (!editorState.sourceImg) return;
   const img = editorState.sourceImg;
@@ -493,16 +878,26 @@ function renderEditorCanvas() {
 
   ctx.save();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.filter = `brightness(${editorState.brightness}%) contrast(${editorState.contrast}%) saturate(${editorState.saturate}%) blur(${editorState.blur}px) grayscale(${editorState.grayscale ? 100 : 0}%) sepia(${editorState.sepia ? 100 : 0}%)`;
+  ctx.filter = `brightness(${editorState.brightness}%) contrast(${editorState.contrast}%) saturate(${editorState.saturate}%) blur(${editorState.blur}px) grayscale(${editorState.grayscale ? 100 : 0}%) sepia(${editorState.sepia ? 100 : 0}%) invert(${editorExtra.invert ? 100 : 0}%)`;
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate(rad);
   ctx.scale(editorState.flipH ? -1 : 1, 1);
   ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.restore();
+
+  for (const item of editorExtra.history) {
+    drawOverlayItem(ctx, item);
+  }
+  if (editorExtra.activeStroke) drawOverlayItem(ctx, editorExtra.activeStroke);
+  if (editorExtra.activeRect) drawOverlayItem(ctx, editorExtra.activeRect);
 }
 
 function resetEditorControls() {
   Object.assign(editorState, { brightness: 100, contrast: 100, saturate: 100, blur: 0, grayscale: false, sepia: false, rotation: 0, flipH: false });
+  editorExtra.invert = false;
+  editorExtra.history = [];
+  editorExtra.activeStroke = null;
+  editorExtra.activeRect = null;
   el.filterBrightness.value = 100;
   el.filterContrast.value = 100;
   el.filterSaturate.value = 100;
@@ -513,6 +908,9 @@ function resetEditorControls() {
   el.valBlur.textContent = "0px";
   el.btnToggleGray.classList.remove("border-indigo-500", "bg-indigo-950");
   el.btnToggleSepia.classList.remove("border-indigo-500", "bg-indigo-950");
+  edEl.btnInvert?.classList.remove("border-indigo-500", "bg-indigo-950");
+  setEditorTab("filters");
+  setDrawMode("brush");
   renderEditorCanvas();
 }
 
@@ -523,11 +921,119 @@ el.btnEditAttachedImage.addEventListener("click", () => {
     editorState.sourceImg = img;
     resetEditorControls();
     el.imageEditorModal.classList.remove("hidden");
+    if (window.lucide) window.lucide.createIcons();
   };
   img.src = appState.pendingImage.dataUrl;
 });
 el.btnCloseEditor.addEventListener("click", () => el.imageEditorModal.classList.add("hidden"));
 el.btnResetEditor.addEventListener("click", resetEditorControls);
+edEl.undo?.addEventListener("click", () => { editorExtra.history.pop(); renderEditorCanvas(); });
+
+edEl.tabFilters?.addEventListener("click", () => setEditorTab("filters"));
+edEl.tabDraw?.addEventListener("click", () => setEditorTab("draw"));
+edEl.tabText?.addEventListener("click", () => setEditorTab("text"));
+
+edEl.btnBrush?.addEventListener("click", () => setDrawMode("brush"));
+edEl.btnRect?.addEventListener("click", () => setDrawMode("rect"));
+edEl.btnBlur?.addEventListener("click", () => setDrawMode("blur"));
+
+edEl.brushColor?.addEventListener("input", (e) => { editorExtra.brushColor = e.target.value; });
+edEl.brushSize?.addEventListener("input", (e) => {
+  editorExtra.brushSize = Number(e.target.value);
+  if (edEl.valBrushSize) edEl.valBrushSize.textContent = `${editorExtra.brushSize}px`;
+});
+document.querySelectorAll("[data-quick-color]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const col = btn.getAttribute("data-quick-color");
+    editorExtra.brushColor = col;
+    if (edEl.brushColor) edEl.brushColor.value = col;
+  });
+});
+edEl.textSize?.addEventListener("input", (e) => {
+  if (edEl.valTextSize) edEl.valTextSize.textContent = `${e.target.value}px`;
+});
+edEl.btnClearDrawings?.addEventListener("click", () => {
+  editorExtra.history = editorExtra.history.filter((item) => item.type === "text");
+  renderEditorCanvas();
+});
+edEl.btnClearTexts?.addEventListener("click", () => {
+  editorExtra.history = editorExtra.history.filter((item) => item.type !== "text");
+  renderEditorCanvas();
+});
+
+// التفاعل باللمس والماوس فوق لوحة الرسم
+el.editorCanvas.addEventListener("pointerdown", (e) => {
+  const pt = getCanvasPoint(e);
+  if (editorExtra.tab === "text") {
+    const txt = edEl.textInput?.value.trim();
+    if (!txt) {
+      edEl.textInput?.focus();
+      return;
+    }
+    editorExtra.history.push({
+      type: "text",
+      text: txt,
+      x: pt.x,
+      y: pt.y,
+      color: edEl.textColor?.value || "#111827",
+      bgColor: edEl.textBgColor?.value || "#ffffff",
+      hasBg: Boolean(edEl.textHasBg?.checked),
+      size: Number(edEl.textSize?.value || 26)
+    });
+    renderEditorCanvas();
+    return;
+  }
+  if (editorExtra.tab !== "draw") return;
+  el.editorCanvas.setPointerCapture?.(e.pointerId);
+  if (editorExtra.drawMode === "brush") {
+    editorExtra.activeStroke = {
+      type: "stroke",
+      color: editorExtra.brushColor,
+      size: editorExtra.brushSize,
+      points: [pt]
+    };
+  } else {
+    editorExtra.activeRect = {
+      type: editorExtra.drawMode === "blur" ? "blur" : "rect",
+      color: editorExtra.brushColor,
+      x: pt.x,
+      y: pt.y,
+      w: 0,
+      h: 0
+    };
+  }
+  renderEditorCanvas();
+});
+
+el.editorCanvas.addEventListener("pointermove", (e) => {
+  if (!editorExtra.activeStroke && !editorExtra.activeRect) return;
+  const pt = getCanvasPoint(e);
+  if (editorExtra.activeStroke) {
+    editorExtra.activeStroke.points.push(pt);
+  } else if (editorExtra.activeRect) {
+    editorExtra.activeRect.w = pt.x - editorExtra.activeRect.x;
+    editorExtra.activeRect.h = pt.y - editorExtra.activeRect.y;
+  }
+  renderEditorCanvas();
+});
+
+const finishEditorPointer = () => {
+  if (editorExtra.activeStroke) {
+    editorExtra.history.push(editorExtra.activeStroke);
+    editorExtra.activeStroke = null;
+    renderEditorCanvas();
+  }
+  if (editorExtra.activeRect) {
+    if (Math.abs(editorExtra.activeRect.w) > 3 || Math.abs(editorExtra.activeRect.h) > 3) {
+      editorExtra.history.push(editorExtra.activeRect);
+    }
+    editorExtra.activeRect = null;
+    renderEditorCanvas();
+  }
+};
+el.editorCanvas.addEventListener("pointerup", finishEditorPointer);
+el.editorCanvas.addEventListener("pointercancel", finishEditorPointer);
+
 el.filterBrightness.addEventListener("input", (e) => { editorState.brightness = Number(e.target.value); el.valBrightness.textContent = `${editorState.brightness}%`; renderEditorCanvas(); });
 el.filterContrast.addEventListener("input", (e) => { editorState.contrast = Number(e.target.value); el.valContrast.textContent = `${editorState.contrast}%`; renderEditorCanvas(); });
 el.filterSaturate.addEventListener("input", (e) => { editorState.saturate = Number(e.target.value); el.valSaturate.textContent = `${editorState.saturate}%`; renderEditorCanvas(); });
@@ -542,6 +1048,29 @@ el.btnToggleSepia.addEventListener("click", () => {
   editorState.sepia = !editorState.sepia;
   el.btnToggleSepia.classList.toggle("border-indigo-500", editorState.sepia);
   el.btnToggleSepia.classList.toggle("bg-indigo-950", editorState.sepia);
+  renderEditorCanvas();
+});
+edEl.btnInvert?.addEventListener("click", () => {
+  editorExtra.invert = !editorExtra.invert;
+  edEl.btnInvert.classList.toggle("border-indigo-500", editorExtra.invert);
+  edEl.btnInvert.classList.toggle("bg-indigo-950", editorExtra.invert);
+  renderEditorCanvas();
+});
+edEl.btnPresetScan?.addEventListener("click", () => {
+  editorState.brightness = 112;
+  editorState.contrast = 148;
+  editorState.saturate = 0;
+  editorState.blur = 0;
+  editorState.grayscale = true;
+  el.filterBrightness.value = 112;
+  el.filterContrast.value = 148;
+  el.filterSaturate.value = 0;
+  el.filterBlur.value = 0;
+  el.valBrightness.textContent = "112%";
+  el.valContrast.textContent = "148%";
+  el.valSaturate.textContent = "0%";
+  el.valBlur.textContent = "0px";
+  el.btnToggleGray.classList.add("border-indigo-500", "bg-indigo-950");
   renderEditorCanvas();
 });
 el.btnRotateRight.addEventListener("click", () => { editorState.rotation = (editorState.rotation + 90) % 360; renderEditorCanvas(); });
@@ -1283,6 +1812,246 @@ function startNewChat() {
   closeDrawer();
 }
 
+
+// ===== دعم قراءة وتصدير ملفات PDF (مجاني 100% داخل المتصفح مع دعم كامل للعربية RTL) =====
+const PDFJS_CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+const PDFJS_WORKER_CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+let pdfJsLoadingPromise = null;
+
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (pdfJsLoadingPromise) return pdfJsLoadingPromise;
+  pdfJsLoadingPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = PDFJS_CDN;
+    script.async = true;
+    script.onload = () => {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
+        resolve(window.pdfjsLib);
+      } else {
+        reject(new Error("تعذر تحميل محرك قراءة PDF"));
+      }
+    };
+    script.onerror = () => {
+      pdfJsLoadingPromise = null;
+      reject(new Error("تعذر الاتصال لتحميل محرك قراءة PDF"));
+    };
+    document.head.appendChild(script);
+  });
+  return pdfJsLoadingPromise;
+}
+
+async function extractTextFromPdfFile(file, maxPages = 30, maxChars = 14000) {
+  const pdfjsLib = await loadPdfJs();
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pagesToRead = Math.min(pdf.numPages, maxPages);
+  const chunks = [];
+  let totalLen = 0;
+
+  for (let i = 1; i <= pagesToRead; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const pageText = content.items
+      .map((item) => ("str" in item ? item.str : ""))
+      .join(" ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    if (pageText) {
+      const block = `[صفحة ${i}]\n${pageText}`;
+      chunks.push(block);
+      totalLen += block.length;
+      if (totalLen >= maxChars) break;
+    }
+  }
+
+  return {
+    text: chunks.join("\n\n").slice(0, maxChars),
+    totalPages: pdf.numPages,
+    pagesRead: pagesToRead
+  };
+}
+
+function exportBubbleAsPdf(bubbleEl, title = "AI Teacher") {
+  const cloned = bubbleEl.cloneNode(true);
+  cloned.querySelectorAll("button").forEach((b) => b.remove());
+  // استخراج أول عنوان تلقائياً ليظهر في الغلاف العلوي
+  const firstHeading = cloned.querySelector("h1, h2");
+  let docTitle = title;
+  if (firstHeading && firstHeading.textContent.trim()) {
+    docTitle = firstHeading.textContent.trim();
+    firstHeading.remove();
+  }
+  const contentHtml = cloned.innerHTML;
+  const nowStr = new Date().toLocaleDateString("ar-EG", {
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  });
+
+  const isRtl = document.documentElement.dir !== "ltr";
+  const printDoc = `<!DOCTYPE html>
+<html lang="${isRtl ? "ar" : "en"}" dir="${isRtl ? "rtl" : "ltr"}">
+<head>
+  <meta charset="UTF-8" />
+  <title>${docTitle.replace(/</g, "&lt;")}</title>
+  <style>
+    @page { size: A4; margin: 14mm 14mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body {
+      font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+      color: #1e293b;
+      background: #ffffff;
+      line-height: 1.8;
+      font-size: 13px;
+      margin: 0;
+      padding: 0;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 58%, #312e81 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+      border: 1px solid #4338ca;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.24);
+      border-radius: 999px;
+      padding: 2px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #e0e7ff;
+    }
+    .hero-date { font-size: 11px; color: #cbd5e1; }
+    .hero h1 { margin: 6px 0 4px; font-size: 20px; font-weight: 800; color: #ffffff; }
+    .hero-sub { font-size: 11.5px; color: #c7d2fe; margin: 0; }
+    .content h1, .content h2 {
+      font-size: 15px; font-weight: 800; color: #1e1b4b !important;
+      border-bottom: 2px solid #e0e7ff; padding-bottom: 4px; margin: 16px 0 8px;
+    }
+    .content h3 { font-size: 13.5px; font-weight: 700; color: #312e81 !important; margin: 12px 0 6px; }
+    .content p { margin: 0 0 9px; }
+    .content strong { color: #0f172a !important; }
+    .content .ai-callout {
+      background: #eef2ff !important;
+      color: #1e293b !important;
+      border-right: 4px solid #4f46e5;
+      border-radius: 8px;
+      padding: 9px 14px;
+      margin: 12px 0;
+    }
+    .content .ai-svg-diagram {
+      background: #0f172a !important;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 14px 0;
+      text-align: center;
+      break-inside: avoid;
+    }
+    .content .ai-svg-diagram svg {
+      max-width: 100%;
+      height: auto;
+    }
+    .content pre {
+      background: #0f172a !important;
+      color: #f8fafc !important;
+      border-radius: 8px;
+      padding: 11px 14px;
+      direction: ltr;
+      text-align: left;
+      font-size: 11.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      margin: 10px 0 14px;
+      break-inside: avoid;
+    }
+    .content code {
+      background: #eef2ff !important;
+      color: #312e81 !important;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      direction: ltr;
+      unicode-bidi: embed;
+    }
+    .content pre code { background: none !important; color: inherit !important; padding: 0; }
+    .content table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; break-inside: avoid; }
+    .content th { background: #0f172a !important; color: #ffffff !important; padding: 8px 10px; text-align: start; font-weight: 700; }
+    .content td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: start; }
+    .content tr:nth-child(even) td { background: #f8fafc !important; }
+    .content a { color: #2563eb !important; text-decoration: underline; }
+    .footer {
+      margin-top: 22px;
+      padding-top: 8px;
+      border-top: 1px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="hero-top">
+      <span class="badge">AI Teacher • مستند منسّق</span>
+      <span class="hero-date">${nowStr}</span>
+    </div>
+    <h1>${docTitle.replace(/</g, "&lt;")}</h1>
+    <p class="hero-sub">ملخص عملي منظم وجاهز للمذاكرة والطباعة</p>
+  </div>
+  <div class="content">${contentHtml}</div>
+  <div class="footer">
+    <span>تم الإنشاء بواسطة AI Teacher</span>
+    <span>ai-teacher-backend-kappa.vercel.app</span>
+  </div>
+  <script>
+    window.addEventListener("load", () => {
+      setTimeout(() => { window.print(); }, 280);
+    });
+  </script>
+</body>
+</html>`;
+
+  const win = window.open("", "_blank");
+  if (win) {
+    win.document.open();
+    win.document.write(printDoc);
+    win.document.close();
+    return;
+  }
+
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  document.body.appendChild(iframe);
+  const idoc = iframe.contentWindow.document;
+  idoc.open();
+  idoc.write(printDoc);
+  idoc.close();
+  setTimeout(() => {
+    try {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } catch {}
+    setTimeout(() => iframe.remove(), 2000);
+  }, 350);
+}
+
 function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl = null) {
   if (el.welcomeHero) el.welcomeHero.classList.add("hidden");
 
@@ -1344,6 +2113,16 @@ function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl =
       if (window.lucide) window.lucide.createIcons();
     });
     footerRow.appendChild(copyBtn);
+
+    const pdfBtn = document.createElement("button");
+    pdfBtn.type = "button";
+    pdfBtn.className = "text-[11px] text-zinc-500 hover:text-emerald-400 inline-flex items-center gap-1 transition-colors";
+    pdfBtn.title = "حفظ أو طباعة هذا الرد كملف PDF";
+    pdfBtn.innerHTML = '<i data-lucide="file-down" class="w-3 h-3"></i><span>PDF</span>';
+    pdfBtn.addEventListener("click", () => {
+      exportBubbleAsPdf(bubble, "AI Teacher");
+    });
+    footerRow.appendChild(pdfBtn);
   }
 
   wrapper.appendChild(footerRow);
@@ -1368,6 +2147,18 @@ function updateApiBadge() {
       ? "text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800/60 font-semibold"
       : "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold";
   }
+}
+
+function isDiagramRequest(text) {
+  if (!text) return false;
+  return /(?:مخطط|رسم\s*توضيحي|خريطة\s*ذهنية|مخطط\s*انسيابي|انسيابي|هيكل|diagram|flowchart|blueprint|mind\s*map|svg|architecture)/i.test(text) &&
+    /(?:اعمل|اعملي|ارسم|ارسمل|صمم|صمّم|انشئ|أنشئ|وضح|وضّح|مخطط|خريطة|draw|create|make|build|generate|show|design)/i.test(text);
+}
+
+function isPdfCreationRequest(text) {
+  if (!text) return false;
+  return /(?:pdf|ب[يى]\s*د[يى]\s*ا?ف|ملف\s*للطباعة)/i.test(text) &&
+    /(?:اعمل|اعملي|اصنع|انشئ|أنشئ|حول|حوّل|صدر|صدّر|جهز|جهّز|اكتب|سوي|ملخص|مذكرة|تقرير|ورقة|كـ|في\s*شكل|بصيغة|make|create|generate|export|convert|save|download|turn\s+into|as\s+a)/i.test(text);
 }
 
 async function handleSendMessage(text) {
@@ -1400,6 +2191,31 @@ async function handleSendMessage(text) {
     if (typeof TOOL_MODE_PROMPTS !== "undefined" && activeToolMode && TOOL_MODE_PROMPTS[activeToolMode]) {
       effectivePrompt += "\n\n" + TOOL_MODE_PROMPTS[activeToolMode];
     }
+    const wantsPdf = isPdfCreationRequest(message);
+    const wantsDiagram = isDiagramRequest(message);
+    const wantsQuiz = isQuizRequest(message);
+    const wantsFlashcards = isFlashcardsRequest(message);
+    const wantsImageGen = isImageGenRequest(message);
+    if (wantsImageGen) {
+      const m = result.reply.match(/IMAGE_PROMPT:\s*([^\n]+)/i);
+      const engPrompt = m ? m[1].trim() : "clean colorful educational illustration, no text";
+      appendGeneratedImageCard(bubble, engPrompt);
+    }
+    if (wantsPdf || wantsDiagram) {
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب إنشاء ملف PDF. التطبيق يدعم تصدير ردك مباشرة كملف PDF منسّق بتصميم فاخر، لذلك لا تقل أبداً أنك لا تستطيع إنشاء ملفات PDF. ابدأ بعنوان رئيسي بصيغة `# العنوان` ثم أقسام `## 1. ...` ونقاط `- ` أو مربعات ملاحظات `> ملاحظة` وأمثلة كود وملخص أخير نظيف.";
+    }
+    if (wantsDiagram) {
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب مخططاً رسمياً/تخطيطياً. التطبيق يعرض كود SVG مباشرة كرسم احترافي داخل الشات وداخل الـ PDF! أضف داخل ردك مخطط SVG واضحاً واحترافياً داخل كتلة ```svg ... ``` باستخدام `viewBox=\"0 0 800 420\"`، خلفية داكنة `#0f172a`، بطاقات مستديرة بحواف ملونة (`rx=\"12\"`، ألوان Indigo/Cyan/Emerald/Amber)، أسهم توصيل واضحة، ونصوص عربية قصيرة وواضحة ومرتّبة بدون تداخل. لا تستخدم `<script>` ولا صور خارجية.";
+    }
+    if (wantsQuiz) {
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب اختباراً تفاعلياً. التطبيق يعرض كتلة ```quiz ... ``` كاختبار حقيقي قابل للحل والتصحيح الفوري! ضع داخل ردك كتلة ```quiz تحتوي JSON صالحاً تماماً بهذا الشكل (4 أو 5 أسئلة): {\"title\": \"عنوان الاختبار\", \"questions\": [{\"q\": \"نص السؤال\", \"options\": [\"خيار 1\", \"خيار 2\", \"خيار 3\", \"خيار 4\"], \"answer\": 0, \"explain\": \"توضيح مختصر\"}]}.";
+    }
+    if (wantsFlashcards) {
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب بطاقات حفظ ومراجعة. التطبيق يعرض كتلة ```flashcards ... ``` كبطاقات تفاعلية تنقلب بالضغط! ضع داخل ردك كتلة ```flashcards تحتوي JSON صالحاً تماماً بهذا الشكل (5 أو 6 بطاقات): {\"title\": \"عنوان المجموعة\", \"cards\": [{\"front\": \"السؤال أو المصطلح\", \"back\": \"الإجابة أو التعريف المختصر\"}]}.";
+    }
+    if (wantsImageGen) {
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة تعليمية جديدة مجاناً. لا تقل إنك لا تستطيع رسم الصور! اكتب وصفاً عربياً لطيفاً في سطر واحد، ثم أضف في نهاية ردك مباشرةً سطراً بهذا التنسيق الدقيق: IMAGE_PROMPT: <short vivid English visual description, clean educational illustration, no text, high detail>.";
+    }
     let finalMessage = message;
     if (pendingTextAttachment) {
       finalMessage = `[مرفق: ${pendingTextAttachment.name}]\n${pendingTextAttachment.content}\n\n${message || "حلّل هذا المرفق ولخّص أهم ما فيه."}`;
@@ -1416,6 +2232,20 @@ async function handleSendMessage(text) {
     el.spectrumInputShell.classList.remove("is-active");
     metaEl.textContent = result.sourceNote;
     el.btnSend.disabled = false;
+    if (wantsPdf) {
+      const actionWrap = document.createElement("div");
+      actionWrap.className = "mt-3 pt-2.5 border-t border-zinc-700/60 flex flex-wrap items-center gap-2";
+      const dlPdfBtn = document.createElement("button");
+      dlPdfBtn.type = "button";
+      dlPdfBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer";
+      dlPdfBtn.innerHTML = '<i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>تحميل / حفظ كـ PDF</span>';
+      dlPdfBtn.addEventListener("click", () => {
+        exportBubbleAsPdf(bubble, "AI Teacher - PDF");
+      });
+      actionWrap.appendChild(dlPdfBtn);
+      bubble.appendChild(actionWrap);
+      if (window.lucide) window.lucide.createIcons();
+    }
     if (typeof maybePromptForRating === "function") maybePromptForRating();
     if (activeToolMode === "canvas" && result.reply && typeof openCanvasWithContent === "function") {
       openCanvasWithContent(result.reply);
@@ -1857,8 +2687,23 @@ if (toolsEl.sheet) {
       return;
     }
     if (file.name.toLowerCase().endsWith(".pdf")) {
-      createMessageBubble("bot", "ملف **PDF** لا يُقرأ مباشرة داخل المتصفح حاليًا — يمكنك نسخ النص منه ولصقه هنا أو إرساله كلقطة شاشة لتحليله!", "ملاحظة");
       toolsEl.generalFileInput.value = "";
+      const { bubble: statusBubble } = createMessageBubble("bot", `جاري قراءة ملف **${file.name}**...`, "PDF");
+      extractTextFromPdfFile(file)
+        .then(({ text, totalPages, pagesRead }) => {
+          if (!text.trim()) {
+            statusBubble.innerHTML = formatMarkdown("ملف **PDF** ده عبارة عن صور/سكان بدون نص قابل للقراءة — التقط منه لقطة شاشة وأرفقها كصورة وهقرأها وأشرحها لك فورًا!");
+            return;
+          }
+          pendingTextAttachment = { name: file.name, content: text };
+          renderActiveToolBar();
+          const pagesNote = totalPages > pagesRead ? ` (أول ${pagesRead} من ${totalPages} صفحة)` : ` (${totalPages} صفحة)`;
+          statusBubble.innerHTML = formatMarkdown(`تمت قراءة **${file.name}** بنجاح${pagesNote} ✅\nاكتب سؤالك الآن (مثلاً: *لخّص الملف* أو *اشرح أهم النقاط* أو *اعمل لي ملخص PDF*) واضغط **إرسال**!`);
+          el.userInput.focus();
+        })
+        .catch(() => {
+          statusBubble.innerHTML = formatMarkdown("حصل خطأ أثناء قراءة ملف **PDF**. تأكد من اتصالك بالإنترنت أو جرّب نسخ النص منه أو إرساله كصورة.");
+        });
       return;
     }
     const reader = new FileReader();
@@ -2059,15 +2904,18 @@ renderLearnedNotes();
 
 // ===== أسئلة مقترحة متجددة في واجهة البداية عند كل فتح =====
 const WELCOME_PROMPT_POOL = [
+  "اعمل لي امتحان تفاعلي عن قواعد اللغة الإنجليزية",
+  "اعمل لي بطاقات حفظ لتعريفات الفيزياء الأساسية",
+  "ارسم لي صورة تعليمية للنظام الشمسي في الفضاء",
+  "اعمل لي درس بايثون كامل للمبتدئين PDF منسّق",
+  "ارسم لي مخطط رسمي يوضح كيف يعمل الإنترنت",
+  "اعمل لي ملخص PDF لقوانين نيوتن للحركة",
+  "ارسم لي مخطط انسيابي لخطوات تعلّم البرمجة",
   "اكتب لي مثال كود بايثون بسيط ومشروح",
   "اشرح لي الذكاء الاصطناعي ببساطة",
   "ساعدني أنظم جدول مذاكرة لأسبوع الامتحانات",
   "علّمني 5 جمل إنجليزية مهمة للحياة اليومية",
-  "اشرح لي قاعدة في الرياضيات بخطوات سهلة",
-  "اكتب لي خطة لتعلّم البرمجة من الصفر",
-  "لخّص لي أهمية القراءة وكيف أبدأ عادة يومية",
-  "ساعدني في كتابة رسالة رسمية قصيرة ومنسقة",
-  "اشرح لي الفرق بين HTML و CSS و JavaScript",
+  "الفرق بين HTML و CSS و JavaScript",
   "اقترح لي أفكار مشاريع بسيطة للمبتدئين",
   "علّمني طريقة سهلة لحفظ المعلومات بسرعة",
   "اشرح لي كيف يعمل الإنترنت في 5 سطور",
@@ -2083,6 +2931,12 @@ const WELCOME_PROMPT_POOL = [
 
 const WELCOME_PROMPT_POOLS_BY_LANG = {
   en: [
+    "Make an interactive quiz about English grammar",
+    "Create flashcards for basic physics definitions",
+    "Generate an educational illustration of the solar system",
+    "Create a full beginner Python lesson as a PDF",
+    "Draw a diagram explaining how the internet works",
+    "Make a PDF summary of Newton's Laws of Motion",
     "Explain how the internet works in 5 simple lines",
     "Write a simple Python code example for beginners",
     "Teach me how to start learning a new language easily",
