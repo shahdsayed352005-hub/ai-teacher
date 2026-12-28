@@ -541,6 +541,40 @@ function formatBotMarkdown(text) {
     codeTokens.push(fragment);
     return id;
   };
+  // عرض الاختبارات التفاعلية (```quiz)
+  html = html.replace(/```quiz\s*\n?([\s\S]*?)```/gi, (_, rawJson) => {
+    const clean = rawJson
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&")
+      .trim();
+    try {
+      const parsed = JSON.parse(clean);
+      const encoded = encodeURIComponent(JSON.stringify(parsed));
+      return stash(`<div class="ai-quiz-placeholder" data-payload="${encoded}"></div>`);
+    } catch {
+      return stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr"><code>${rawJson.trim()}</code></pre>`);
+    }
+  });
+  // عرض بطاقات الحفظ والمراجعة (```flashcards)
+  html = html.replace(/```flashcards\s*\n?([\s\S]*?)```/gi, (_, rawJson) => {
+    const clean = rawJson
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&")
+      .trim();
+    try {
+      const parsed = JSON.parse(clean);
+      const encoded = encodeURIComponent(JSON.stringify(parsed));
+      return stash(`<div class="ai-flashcards-placeholder" data-payload="${encoded}"></div>`);
+    } catch {
+      return stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr"><code>${rawJson.trim()}</code></pre>`);
+    }
+  });
   // عرض مخططات SVG الآمنة مباشرة كرسوم تخطيطية احترافية داخل المحادثة والـ PDF
   html = html.replace(/```svg\s*\n([\s\S]*?)```/gi, (_, rawSvg) => {
     const unescaped = rawSvg
