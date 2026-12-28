@@ -589,6 +589,12 @@ function formatBotMarkdown(text) {
 }
 
 async function streamTextIntoElement(targetEl, fullText) {
+  if (/```(?:quiz|flashcards|svg)\b/i.test(fullText)) {
+    targetEl.innerHTML = formatBotMarkdown(fullText);
+    if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(targetEl);
+    el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+    return;
+  }
   const words = fullText.split(" ");
   let current = "";
   for (let i = 0; i < words.length; i++) {
@@ -3032,16 +3038,25 @@ function randomizeWelcomePrompts() {
 
   const uiLang = (document.documentElement.lang || "ar").split("-")[0];
   const basePool = uiLang === "ar" ? WELCOME_PROMPT_POOL : (WELCOME_PROMPT_POOLS_BY_LANG[uiLang] || WELCOME_PROMPT_POOLS_BY_LANG.en);
-  const pool = [...basePool];
+  const shuffle = (arr) => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  let pool = shuffle(basePool);
+  if (uiLang === "ar" && basePool.length >= 10) {
+    // تنوّع متوازن: بطاقتان من الميزات الجديدة + بطاقتان من الأسئلة المتنوعة في كل فتح
+    const newOnes = shuffle(basePool.slice(0, 7)).slice(0, 2);
+    const classicOnes = shuffle(basePool.slice(7)).slice(0, 2);
+    pool = shuffle([...newOnes, ...classicOnes]);
+  }
   let lastFirst = "";
   try { lastFirst = localStorage.getItem("ai_teacher_last_prompt_v1") || ""; } catch {}
-
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  if (pool.length > buttons.length && pool[0] === lastFirst) {
-    [pool[0], pool[buttons.length]] = [pool[buttons.length], pool[0]];
+  if (pool.length > 1 && pool[0] === lastFirst) {
+    [pool[0], pool[1]] = [pool[1], pool[0]];
   }
 
   try { localStorage.setItem("ai_teacher_last_prompt_v1", pool[0]); } catch {}
