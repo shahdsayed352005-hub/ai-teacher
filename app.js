@@ -5328,17 +5328,38 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
     } catch {}
   });
 
-  // إذا كان الرابط يحتوي رجوعاً من OAuth / Magic Link نهيئ الجلسة فوراً
-  const hashOrQuery = window.location.hash + window.location.search;
-  if (/access_token=|code=|type=magiclink/i.test(hashOrQuery)) {
+  // التحقق التلقائي من الجلسة عند الفتح (بعد رابط التأكيد أو وجود جلسة محفوظة)
+  const checkExistingSession = (showMsg = false) => {
     _getSupabaseClient()
       .then(sb => sb.auth.getSession())
       .then(({ data }) => {
         if (data?.session?.user) {
           _renderCloudAuthState(data.session.user);
-          syncSavedChatsWithCloud(true).catch(() => {});
+          syncSavedChatsWithCloud(showMsg).catch(() => {});
         }
       })
       .catch(() => {});
+  };
+
+  const hashOrQuery = window.location.hash + window.location.search;
+  const hasAuthParam = /access_token=|refresh_token=|code=|type=magiclink|type=signup|type=recovery|token_hash=/i.test(hashOrQuery);
+  let hasStoredSbSession = false;
+  try {
+    hasStoredSbSession = Object.keys(localStorage).some(k => k.startsWith("sb-") && k.endsWith("-auth-token"));
+  } catch {}
+
+  if (hasAuthParam || hasStoredSbSession) {
+    checkExistingSession(hasAuthParam);
+  }
+
+  // عند فتح نافذة الحساب، نتحقق دائماً من حالة الجلسة الحقيقية
+  const accModal = _cloudEl("accountModal");
+  if (accModal && window.MutationObserver) {
+    const obs = new MutationObserver(() => {
+      if (!accModal.classList.contains("hidden")) {
+        checkExistingSession(false);
+      }
+    });
+    obs.observe(accModal, { attributes: true, attributeFilter: ["class"] });
   }
 })();
