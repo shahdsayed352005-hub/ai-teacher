@@ -2788,6 +2788,16 @@ function renderActiveToolBar() {
   document.getElementById("btnMergeAttachedPdfs")?.addEventListener("click", mergeAttachedPdfs);
 }
 
+function addUniqueTextAttachment(item) {
+  const key = item.file ? `${item.name}|${item.file.size}|${item.file.lastModified}` : `${item.name}|${String(item.content || "").length}`;
+  if (pendingTextAttachments.some(a => {
+    const k = a.file ? `${a.name}|${a.file.size}|${a.file.lastModified}` : `${a.name}|${String(a.content || "").length}`;
+    return k === key;
+  })) return false;
+  pendingTextAttachments.push(item);
+  return true;
+}
+
 function clearPendingTextAttachment(idx = null) {
   if (typeof idx === "number" && idx >= 0 && idx < pendingTextAttachments.length) {
     pendingTextAttachments.splice(idx, 1);
@@ -2940,7 +2950,7 @@ function renderNotebooks() {
     btn.addEventListener("click", () => {
       const nb = readNotebooks()[Number(btn.dataset.attachNb)];
       if (!nb) return;
-      pendingTextAttachments.push({ name: `ملاحظة: ${nb.title}`, content: nb.body, isPdf: false });
+      addUniqueTextAttachment({ name: `ملاحظة: ${nb.title}`, content: nb.body, isPdf: false });
       renderActiveToolBar();
       toolsEl.nbModal?.classList.add("hidden");
     });
@@ -2983,7 +2993,7 @@ if (toolsEl.sheet) {
         const { bubble: statusBubble } = createMessageBubble("bot", `جاري قراءة ملف **${file.name}**...`, "PDF");
         extractTextFromPdfFile(file)
           .then(({ text, totalPages, pagesRead }) => {
-            pendingTextAttachments.push({ name: file.name, content: text || "", isPdf: true, file });
+            addUniqueTextAttachment({ name: file.name, content: text || "", isPdf: true, file });
             renderActiveToolBar();
             if (!text.trim()) {
               statusBubble.innerHTML = formatMarkdown(`تم إرفاق **${file.name}** للدمج (لكن الملف صور/سكان بدون نص قابل للقراءة بالمحادثة).`);
@@ -2997,7 +3007,7 @@ if (toolsEl.sheet) {
             el.userInput.focus();
           })
           .catch(() => {
-            pendingTextAttachments.push({ name: file.name, content: "", isPdf: true, file });
+            addUniqueTextAttachment({ name: file.name, content: "", isPdf: true, file });
             renderActiveToolBar();
             statusBubble.innerHTML = formatMarkdown(`تم إرفاق **${file.name}** للدمج، لكن تعذّر استخراج النص منه للمحادثة.`);
           });
@@ -3005,7 +3015,7 @@ if (toolsEl.sheet) {
       }
       const reader = new FileReader();
       reader.onload = () => {
-        pendingTextAttachments.push({ name: file.name, content: String(reader.result || "").slice(0, 12000), isPdf: false });
+        addUniqueTextAttachment({ name: file.name, content: String(reader.result || "").slice(0, 12000), isPdf: false });
         renderActiveToolBar();
       };
       reader.readAsText(file);
