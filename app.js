@@ -5290,26 +5290,11 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
 }
 
 (function initCloudSyncUi() {
-  const btnGoogle = _cloudEl("btnCloudGoogle");
   const btnMagic = _cloudEl("btnCloudMagicLink");
   const btnOut = _cloudEl("btnCloudSignOut");
   const btnSync = _cloudEl("btnCloudSyncNow");
   const emailInput = _cloudEl("cloudEmailInput");
-  if (!btnGoogle && !btnMagic) return;
-
-  btnGoogle?.addEventListener("click", async () => {
-    try {
-      _setCloudStatus("جاري تحويلك لتسجيل الدخول بحساب Google...");
-      const sb = await _getSupabaseClient();
-      const { error } = await sb.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: window.location.origin + window.location.pathname }
-      });
-      if (error) throw error;
-    } catch {
-      _setCloudStatus("فعّل موفّر Google من Supabase (Authentication ← Providers) أو استخدم رابط الإيميل.", true);
-    }
-  });
+  if (!btnMagic) return;
 
   btnMagic?.addEventListener("click", async () => {
     const email = (emailInput?.value || "").trim();
