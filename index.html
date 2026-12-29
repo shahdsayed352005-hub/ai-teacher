@@ -745,7 +745,7 @@
         <div id="sec-privacy" class="settings-panel hidden space-y-3 text-xs text-zinc-300 leading-relaxed">
           <div class="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
             <div class="font-semibold text-white text-sm">خصوصيتك أولًا</div>
-            <p>• جميع المحادثات، دفاتر الملاحظات، التقييمات، واسمك/صورتك الاختيارية تُحفظ <strong>محليًا على جهازك فقط</strong> داخل المتصفح.</p>
+            <p>• جميع المحادثات، دفاتر الملاحظات، التقييمات، واسمك/صورتك الاختيارية تُحفظ <strong>محليًا على جهازك</strong> افتراضيًا. وعند اختيارك تفعيل <strong>المزامنة السحابية الاختيارية</strong> (Supabase)، تُحفظ محادثاتك المحفوظة بشكل خاص وآمن ومرتبط بحسابك فقط.</p>
             <p>• لا يُجبر أي مستخدم على تسجيل الدخول أو ربط بريد إلكتروني لاستخدام التطبيق.</p>
             <p>• للحصول على الرد، تُرسَل رسائلك (وأي صورة أو لقطة كاميرا تختار إرسالها) لمعالجتها عبر خادم ذكاء اصطناعي خارجي. يُنصح بعدم إرسال معلومات شخصية أو حساسة.</p>
             <p>• الكاميرا والميكروفون لا يعملان إلا بعد موافقتك اليدوية، ومكالمة الفيديو تتوقف تلقائيًا بعد دقيقتين.</p>
@@ -1309,6 +1309,38 @@
           <button id="btnLogoutAccount" type="button" class="hidden px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-semibold transition-colors">فصل</button>
         </div>
       </form>
+
+      <!-- المزامنة السحابية الاختيارية عبر Supabase -->
+      <div id="cloudSyncSection" class="pt-3 border-t border-zinc-800 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-white flex items-center gap-1.5">
+            <i data-lucide="cloud" class="w-4 h-4 text-emerald-400"></i>
+            <span>المزامنة السحابية بين الأجهزة</span>
+          </span>
+          <span id="cloudSyncBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-400">غير متصلة</span>
+        </div>
+
+        <div id="cloudSyncSignedOut" class="space-y-2">
+          <p class="text-[11px] text-zinc-400 leading-relaxed">اختياري ومجاني — سجّل دخولك لحفظ ومزامنة محادثاتك المحفوظة بين الموبايل والكمبيوتر.</p>
+          <button id="btnCloudGoogle" type="button" class="w-full py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-900 text-xs font-bold transition-colors flex items-center justify-center gap-2">
+            <span>الدخول بحساب Google</span>
+          </button>
+          <div class="flex gap-1.5">
+            <input id="cloudEmailInput" type="email" dir="ltr" placeholder="name@example.com" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 text-left" />
+            <button id="btnCloudMagicLink" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shrink-0 transition-colors">إرسال رابط</button>
+          </div>
+        </div>
+
+        <div id="cloudSyncSignedIn" class="hidden space-y-2">
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-950/40 border border-emerald-700/40">
+            <span id="cloudUserEmail" class="text-[11px] text-emerald-200 font-medium truncate" dir="ltr"></span>
+            <button id="btnCloudSignOut" type="button" class="text-[11px] text-zinc-300 hover:text-rose-400 shrink-0 mr-2">خروج</button>
+          </div>
+          <button id="btnCloudSyncNow" type="button" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors">مزامنة المحادثات الآن</button>
+        </div>
+
+        <p id="cloudSyncStatus" class="hidden text-[11px] text-center font-medium"></p>
+      </div>
     </div>
   </div>
 

@@ -138,6 +138,10 @@ function saveCurrentConversation(isAutoSave = false) {
 
   persistSavedChats(saved.slice(0, 30));
   renderSavedChats(el.chatSearchInput?.value || "");
+  const activeSaved = saved.find(c => c.id === appState.activeChatId);
+  if (activeSaved && typeof window.__aiTeacherSyncOneChat === "function") {
+    window.__aiTeacherSyncOneChat(activeSaved);
+  }
 }
 
 function autoSaveActiveChatIfNeeded() {
@@ -5118,4 +5122,237 @@ applyUserGreeting();
       setRecordingUI(false);
     }
   });
+})();
+
+
+// =========================================================================
+// المزامنة السحابية الاختيارية عبر Supabase (مجانية وآمنة بـ RLS)
+// =========================================================================
+const SUPABASE_URL = "https://tuzbaqyyrzqdsgndhhzq.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_2I9S6JSk1QoOlL6O5-RMHw_9NRFG9cv";
+
+let _supabaseClient = null;
+let _supabaseUser = null;
+
+function _cloudEl(id) { return document.getElementById(id); }
+
+function _setCloudStatus(msg, isError = false) {
+  const s = _cloudEl("cloudSyncStatus");
+  if (!s) return;
+  if (!msg) { s.classList.add("hidden"); s.textContent = ""; return; }
+  s.textContent = msg;
+  s.className = "text-[11px] text-center font-medium " + (isError ? "text-rose-400" : "text-emerald-400");
+  s.classList.remove("hidden");
+}
+
+function _renderCloudAuthState(user) {
+  _supabaseUser = user || null;
+  const badge = _cloudEl("cloudSyncBadge");
+  const outBox = _cloudEl("cloudSyncSignedOut");
+  const inBox = _cloudEl("cloudSyncSignedIn");
+  const emailEl = _cloudEl("cloudUserEmail");
+  if (!badge || !outBox || !inBox) return;
+
+  if (user) {
+    badge.textContent = "متصلة ✅";
+    badge.className = "text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-600/50 text-emerald-300 font-semibold";
+    outBox.classList.add("hidden");
+    inBox.classList.remove("hidden");
+    if (emailEl) emailEl.textContent = user.email || "حساب متصل";
+  } else {
+    badge.textContent = "غير متصلة";
+    badge.className = "text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-400";
+    inBox.classList.add("hidden");
+    outBox.classList.remove("hidden");
+  }
+}
+
+function _loadSupabaseSdk() {
+  if (window.supabase && typeof window.supabase.createClient === "function") {
+    return Promise.resolve(window.supabase);
+  }
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-supabase-sdk="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.supabase));
+      existing.addEventListener("error", reject);
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+    s.dataset.supabaseSdk = "1";
+    s.onload = () => resolve(window.supabase);
+    s.onerror = () => reject(new Error("تعذّر تحميل أداة المزامنة"));
+    document.head.appendChild(s);
+  });
+}
+
+async function _getSupabaseClient() {
+  if (_supabaseClient) return _supabaseClient;
+  const sdk = await _loadSupabaseSdk();
+  _supabaseClient = sdk.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  });
+  _supabaseClient.auth.onAuthStateChange((_event, session) => {
+    const u = session?.user || null;
+    _renderCloudAuthState(u);
+    if (u) {
+      syncSavedChatsWithCloud(false).catch(() => {});
+    }
+  });
+  return _supabaseClient;
+}
+
+async function _pushOneChatToCloud(chat) {
+  if (!_supabaseUser || !chat || !chat.id) return;
+  try {
+    const sb = await _getSupabaseClient();
+    await sb.from("saved_chats").upsert({
+      id: String(chat.id),
+      user_id: _supabaseUser.id,
+      title: String(chat.title || "محادثة محفوظة").slice(0, 120),
+      messages: Array.isArray(chat.history) ? chat.history : [],
+      updated_at: new Date().toISOString()
+    }, { onConflict: "id" });
+  } catch {}
+}
+window.__aiTeacherSyncOneChat = _pushOneChatToCloud;
+
+async function syncSavedChatsWithCloud(showFeedback = true) {
+  try {
+    const sb = await _getSupabaseClient();
+    const { data: { session } } = await sb.auth.getSession();
+    const user = session?.user || null;
+    _renderCloudAuthState(user);
+    if (!user) {
+      if (showFeedback) _setCloudStatus("سجّل دخولك أولاً لتفعيل المزامنة.", true);
+      return;
+    }
+    if (showFeedback) _setCloudStatus("جاري مزامنة المحادثات...");
+
+    const { data: remoteRows, error } = await sb
+      .from("saved_chats")
+      .select("id,title,messages,updated_at")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(30);
+    if (error) throw error;
+
+    const local = loadSavedChats();
+    const mergedMap = new Map();
+
+    // ضم المحادثات المحلية أولاً
+    for (const c of local) {
+      if (c && c.id) mergedMap.set(String(c.id), c);
+    }
+    // دمج السحابية مع الأحدث
+    for (const r of (remoteRows || [])) {
+      const id = String(r.id);
+      if (!mergedMap.has(id)) {
+        mergedMap.set(id, {
+          id,
+          title: r.title || "محادثة محفوظة",
+          createdAt: r.updated_at ? new Date(r.updated_at).toLocaleString("ar-EG") : "",
+          updatedAt: r.updated_at ? new Date(r.updated_at).toLocaleString("ar-EG") : "",
+          history: Array.isArray(r.messages) ? r.messages : []
+        });
+      }
+    }
+
+    const mergedList = Array.from(mergedMap.values()).slice(0, 30);
+    persistSavedChats(mergedList);
+    renderSavedChats(el.chatSearchInput?.value || "");
+
+    // رفع أي محادثات محلية غير موجودة بعد في السحابة
+    const remoteIds = new Set((remoteRows || []).map(r => String(r.id)));
+    const toPush = mergedList.filter(c => !remoteIds.has(String(c.id)));
+    if (toPush.length > 0) {
+      await sb.from("saved_chats").upsert(
+        toPush.map(c => ({
+          id: String(c.id),
+          user_id: user.id,
+          title: String(c.title || "محادثة محفوظة").slice(0, 120),
+          messages: Array.isArray(c.history) ? c.history : [],
+          updated_at: new Date().toISOString()
+        })),
+        { onConflict: "id" }
+      );
+    }
+
+    if (showFeedback) _setCloudStatus(`تمت المزامنة بنجاح (${mergedList.length} محادثة) ✅`);
+  } catch (err) {
+    if (showFeedback) _setCloudStatus("تعذّرت المزامنة حالياً — تأكد من تنفيذ كود جدول saved_chats في Supabase.", true);
+  }
+}
+
+(function initCloudSyncUi() {
+  const btnGoogle = _cloudEl("btnCloudGoogle");
+  const btnMagic = _cloudEl("btnCloudMagicLink");
+  const btnOut = _cloudEl("btnCloudSignOut");
+  const btnSync = _cloudEl("btnCloudSyncNow");
+  const emailInput = _cloudEl("cloudEmailInput");
+  if (!btnGoogle && !btnMagic) return;
+
+  btnGoogle?.addEventListener("click", async () => {
+    try {
+      _setCloudStatus("جاري تحويلك لتسجيل الدخول بحساب Google...");
+      const sb = await _getSupabaseClient();
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) throw error;
+    } catch {
+      _setCloudStatus("فعّل موفّر Google من Supabase (Authentication ← Providers) أو استخدم رابط الإيميل.", true);
+    }
+  });
+
+  btnMagic?.addEventListener("click", async () => {
+    const email = (emailInput?.value || "").trim();
+    if (!email || !email.includes("@")) {
+      _setCloudStatus("اكتب بريداً إلكترونياً صحيحاً أولاً.", true);
+      return;
+    }
+    try {
+      _setCloudStatus("جاري إرسال رابط الدخول...");
+      const sb = await _getSupabaseClient();
+      const { error } = await sb.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) throw error;
+      _setCloudStatus("تم إرسال رابط الدخول لبريدك الإلكتروني ✅ افتحه لتفعيل المزامنة.");
+    } catch {
+      _setCloudStatus("تعذّر إرسال الرابط — تأكد من الإيميل أو حاول بعد دقيقة.", true);
+    }
+  });
+
+  btnSync?.addEventListener("click", () => syncSavedChatsWithCloud(true));
+
+  btnOut?.addEventListener("click", async () => {
+    try {
+      const sb = await _getSupabaseClient();
+      await sb.auth.signOut();
+      _renderCloudAuthState(null);
+      _setCloudStatus("تم تسجيل الخروج من المزامنة السحابية.");
+    } catch {}
+  });
+
+  // إذا كان الرابط يحتوي رجوعاً من OAuth / Magic Link نهيئ الجلسة فوراً
+  const hashOrQuery = window.location.hash + window.location.search;
+  if (/access_token=|code=|type=magiclink/i.test(hashOrQuery)) {
+    _getSupabaseClient()
+      .then(sb => sb.auth.getSession())
+      .then(({ data }) => {
+        if (data?.session?.user) {
+          _renderCloudAuthState(data.session.user);
+          syncSavedChatsWithCloud(true).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
 })();
