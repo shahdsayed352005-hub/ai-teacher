@@ -190,7 +190,7 @@ function buildLlmPayload(systemPrompt, history, retrievedDocs) {
     systemInstruction: { parts: [{ text: effectiveSystemPrompt }] },
     contents: trimmedHistory.map(turn => ({ role: turn.role, parts: turn.parts })),
     generationConfig: {
-      maxOutputTokens: 4096
+      maxOutputTokens: 8192
     }
   };
 }
@@ -672,7 +672,37 @@ function formatBotMarkdown(text) {
   html = html.replace(/^### (.+)$/gm, '<h3 class="text-sm font-bold text-indigo-300 mt-3 mb-1">$1</h3>');
   html = html.replace(/^## (.+)$/gm, '<h2 class="text-base font-extrabold text-indigo-200 mt-3 mb-1.5">$1</h2>');
   html = html.replace(/^# (.+)$/gm, '<h1 class="text-lg font-extrabold text-white mt-2 mb-2">$1</h1>');
-  html = html.replace(/^&gt; (.+)$/gm, '<div class="ai-callout my-2 px-3 py-2 rounded-lg bg-indigo-950/60 border-r-4 border-indigo-500 text-zinc-100">$1</div>');
+  // تحويل جداول Markdown (| عمود | عمود |) إلى جداول HTML منظمة للشات والـ PDF
+  html = html.replace(/(?:^\|.+\|\s*\n)+/gm, (block) => {
+    const rows = block.trim().split("\n").map(r => r.trim()).filter(r => r.startsWith("|"));
+    if (rows.length < 2) return block;
+    const isSep = (r) => /^\|[\s:|-]+\|$/.test(r);
+    const hasSep = isSep(rows[1]);
+    const parseCells = (r) => r.slice(1, -1).split("|").map(c => c.trim());
+    let out = '<div class="overflow-x-auto my-2"><table class="ai-md-table w-full border-collapse text-xs"><thead><tr>';
+    const headerCells = parseCells(rows[0]);
+    out += headerCells.map(c => `<th class="border border-zinc-700 bg-slate-900 text-white px-2.5 py-1.5 text-right font-bold">${c}</th>`).join("") + "</tr></thead><tbody>";
+    const bodyRows = hasSep ? rows.slice(2) : rows.slice(1);
+    for (const row of bodyRows) {
+      if (isSep(row)) continue;
+      out += "<tr>" + parseCells(row).map(c => `<td class="border border-zinc-700/70 px-2.5 py-1.5 text-right">${c}</td>`).join("") + "</tr>";
+    }
+    return out + "</tbody></table></div>\n";
+  });
+  // مربعات الملاحظات الملوّنة تلقائياً حسب النوع (شرح الكود / مثال واقعي / تدريب / تنبيه)
+  html = html.replace(/^&gt; (.+)$/gm, (_, body) => {
+    let cls = "ai-callout my-2 px-3 py-2 rounded-lg bg-indigo-950/60 border-r-4 border-indigo-500 text-zinc-100";
+    if (/شرح الكود|شرح المثال|توضيح الكود/.test(body)) {
+      cls = "ai-callout ai-callout-code my-2 px-3 py-2 rounded-lg bg-slate-900/80 border-r-4 border-slate-400 text-zinc-100";
+    } else if (/مثال من الحياة|مثال واقعي|تشبيه واقعي|الحياة الواقعية/.test(body)) {
+      cls = "ai-callout ai-callout-real my-2 px-3 py-2 rounded-lg bg-sky-950/60 border-r-4 border-sky-400 text-sky-100";
+    } else if (/تدريب سريع|خاتمة|نصيحة|ملخص أخير/.test(body)) {
+      cls = "ai-callout ai-callout-green my-2 px-3 py-2 rounded-lg bg-emerald-950/60 border-r-4 border-emerald-400 text-emerald-100";
+    } else if (/تحذير|تنبيه|ملاحظة مهمة/.test(body)) {
+      cls = "ai-callout ai-callout-amber my-2 px-3 py-2 rounded-lg bg-amber-950/60 border-r-4 border-amber-400 text-amber-100";
+    }
+    return `<div class="${cls}">${body}</div>`;
+  });
   html = html.replace(/^\s*(?:---|\*\*\*)\s*$/gm, '<hr class="my-3 border-zinc-700/60" />');
   html = html.replace(/^[-*] (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5"><span class="text-indigo-400 mt-1">•</span><span>$1</span></div>');
   codeTokens.forEach((frag, i) => {
@@ -1998,6 +2028,13 @@ function exportBubbleAsPdf(bubbleEl, title = "AI Teacher") {
     docTitle = firstHeading.textContent.trim();
     firstHeading.remove();
   }
+  const safeFileTitle = docTitle
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/[()\[\]{}+*?:;"'<>|/\\]+/g, " ")
+    .replace(/\.{2,}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60) || "AI_Teacher_Guide";
   const contentHtml = cloned.innerHTML;
   const nowStr = new Date().toLocaleDateString("ar-EG", {
     year: "numeric",
@@ -2010,9 +2047,25 @@ function exportBubbleAsPdf(bubbleEl, title = "AI Teacher") {
 <html lang="${isRtl ? "ar" : "en"}" dir="${isRtl ? "rtl" : "ltr"}">
 <head>
   <meta charset="UTF-8" />
-  <title>${docTitle.replace(/</g, "&lt;")}</title>
+  <title>${safeFileTitle.replace(/</g, "&lt;")}</title>
   <style>
-    @page { size: A4; margin: 14mm 14mm; }
+    @page {
+      size: A4;
+      margin: 12mm 13mm 15mm 13mm;
+      @bottom-right {
+        content: "تم الإنشاء بواسطة AI Teacher";
+        font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+        font-size: 9px;
+        color: #64748b;
+      }
+      @bottom-left {
+        content: "صفحة " counter(page) " من " counter(pages) " • ai-teacher-backend-kappa.vercel.app";
+        font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+        font-size: 9px;
+        color: #64748b;
+        direction: ltr;
+      }
+    }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
       font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
@@ -2062,9 +2115,16 @@ function exportBubbleAsPdf(bubbleEl, title = "AI Teacher") {
       color: #1e293b !important;
       border-right: 4px solid #4f46e5;
       border-radius: 8px;
-      padding: 9px 14px;
-      margin: 12px 0;
+      padding: 8px 12px;
+      margin: 9px 0;
+      break-inside: avoid;
+      font-size: 12px;
     }
+    .content .ai-callout-code { background: #f8fafc !important; border: 1px solid #cbd5e1; border-right: 4px solid #334155; color: #334155 !important; }
+    .content .ai-callout-real { background: #f0f9ff !important; border-right-color: #0284c7; color: #0c4a6e !important; }
+    .content .ai-callout-green { background: #ecfdf5 !important; border-right-color: #059669; color: #064e3b !important; }
+    .content .ai-callout-amber { background: #fffbeb !important; border-right-color: #d97706; color: #78350f !important; }
+    .content hr { border: none; border-top: 1px solid #cbd5e1; margin: 12px 0; }
     .content .ai-svg-diagram {
       background: #0f172a !important;
       border-radius: 12px;
@@ -2317,8 +2377,9 @@ async function handleSendMessage(text) {
     const wantsQuiz = isQuizRequest(message);
     const wantsFlashcards = isFlashcardsRequest(message);
     const wantsImageGen = isImageGenRequest(message);
+    effectivePrompt += "\n\n[أسلوب الشرح الشامل والمفصّل]: سواء كان الرد في الشات العادي أو في PDF، قدّم دائماً إجابة شاملة ومتكاملة بدون اختصار مخلّ أو تخطي مواضيع أساسية. إذا طلب المستخدم لغة برمجة كاملة أو منهجاً كاملاً، فغطِّ جميع المحاور الأساسية والمتقدمة بالتفصيل المنظم في وحدات/أقسام واضحة تشمل: (1) الشرح النظري العميق ولماذا الفكرة مهمة، (2) جداول مقارنة بصيغة Markdown عند الحاجة، (3) أمثلة كود كاملة وواضحة بتعليقات إنجليزية قصيرة يتبعها فوراً `> شرح الكود: ...` بالعربي خطوة بخطوة، (4) مربع `> مثال من الحياة الواقعية: ...`، (5) `> تدريب سريع: ...` مع الحل المختصر.";
     if (wantsPdf || wantsDiagram) {
-      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب إنشاء ملف PDF. التطبيق يدعم تصدير ردك مباشرة كملف PDF منسّق بتصميم فاخر، لذلك لا تقل أبداً أنك لا تستطيع إنشاء ملفات PDF. ابدأ بعنوان رئيسي بصيغة `# العنوان` ثم أقسام `## 1. ...` ونقاط `- ` أو مربعات ملاحظات `> ملاحظة` وأمثلة كود وملخص أخير نظيف.";
+      effectivePrompt += "\n\n[قالب ملف PDF الاحترافي]: المستخدم يطلب ملف PDF. التطبيق يصدّر ردك مباشرة ككتاب PDF منسّق مع ترقيم صفحات، لذلك لا تقل أبداً إنك لا تستطيع إنشاء PDF، ولا تكتب أي مقدمات أو خاتمات دردشة (مثل أهلاً بك يا بطل أو هل تحتاج شيئاً آخر). ابدأ مباشرةً بعنوان نظيف بدون إيموجي بصيغة `# العنوان`، ثم أقسام `## 1. ...` تتضمن: شرحاً نظرياً عميقاً، جدول مقارنة بصيغة Markdown (`| العمود | العمود |`) عند الحاجة، أمثلة كود واضحة يتبعها مباشرةً `> شرح الكود: ...`، ومربع `> مثال من الحياة الواقعية: ...`، واختم بـ `> تدريب سريع: ...` مع الحل المختصر أو `> خاتمة: ...`.";
     }
     if (wantsDiagram) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب مخططاً رسمياً/تخطيطياً. التطبيق يعرض كود SVG مباشرة كرسم احترافي داخل الشات وداخل الـ PDF! أضف داخل ردك مخطط SVG واضحاً واحترافياً داخل كتلة ```svg ... ``` باستخدام `viewBox=\"0 0 800 420\"`، خلفية داكنة `#0f172a`، بطاقات مستديرة بحواف ملونة (`rx=\"12\"`، ألوان Indigo/Cyan/Emerald/Amber)، أسهم توصيل واضحة، ونصوص عربية قصيرة وواضحة ومرتّبة بدون تداخل. لا تستخدم `<script>` ولا صور خارجية.";
@@ -2358,18 +2419,38 @@ async function handleSendMessage(text) {
     metaEl.textContent = result.sourceNote;
     el.btnSend.disabled = false;
     if (wantsPdf) {
+      const headingEl = bubble.querySelector("h1, h2");
+      const rawTitle = (headingEl?.textContent || "AI_Teacher_Guide").trim();
+      const shortTitle = rawTitle
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+        .replace(/[()\[\]{}+*?:;"'<>|/\\]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 34) || "AI_Teacher_Guide";
+
       const actionWrap = document.createElement("div");
-      actionWrap.className = "mt-3 pt-2.5 border-t border-zinc-700/60 flex flex-wrap items-center gap-2";
-      const dlPdfBtn = document.createElement("button");
-      dlPdfBtn.type = "button";
-      dlPdfBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer";
-      dlPdfBtn.innerHTML = '<i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>تحميل / حفظ كـ PDF</span>';
-      dlPdfBtn.addEventListener("click", () => {
-        exportBubbleAsPdf(bubble, "AI Teacher - PDF");
+      actionWrap.className = "mt-3 pt-2.5 border-t border-zinc-700/60";
+      const card = document.createElement("div");
+      card.className = "flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl bg-zinc-950/90 border border-zinc-700/80 shadow-sm";
+      card.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-rose-600 text-white flex items-center justify-center text-[10px] font-extrabold tracking-tight shrink-0 shadow">PDF</div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-white truncate">${escapeHtml(shortTitle)}.pdf</div>
+            <div class="text-[11px] text-zinc-400">PDF • جاهز للفتح والحفظ</div>
+          </div>
+        </div>
+      `;
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "px-4 py-1.5 rounded-full bg-zinc-800 hover:bg-indigo-600 text-white text-xs font-bold border border-zinc-600/80 transition-colors cursor-pointer shrink-0";
+      openBtn.textContent = "فتح";
+      openBtn.addEventListener("click", () => {
+        exportBubbleAsPdf(bubble, shortTitle);
       });
-      actionWrap.appendChild(dlPdfBtn);
+      card.appendChild(openBtn);
+      actionWrap.appendChild(card);
       bubble.appendChild(actionWrap);
-      if (window.lucide) window.lucide.createIcons();
     }
     autoSaveActiveChatIfNeeded();
     if (typeof maybePromptForRating === "function") maybePromptForRating();

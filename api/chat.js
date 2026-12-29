@@ -110,7 +110,7 @@ export default async function handler(req, res) {
   if (generationConfig && typeof generationConfig === "object") {
     sanitizedBody.generationConfig = {
       ...generationConfig,
-      maxOutputTokens: Math.min(Number(generationConfig.maxOutputTokens) || 2048, 4096)
+      maxOutputTokens: Math.min(Number(generationConfig.maxOutputTokens) || 4096, 8192)
     };
   }
 
