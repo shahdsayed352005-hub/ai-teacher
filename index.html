@@ -15,6 +15,8 @@
   <meta name="robots" content="index, follow" />
   <meta name="google-site-verification" content="dJDHb-Ve9DKq-EpwXqrUxrcVwVpUMbpx_6UyllCsVVU" />
   <link rel="canonical" href="https://ai-teacher-backend-kappa.vercel.app/" />
+  <meta name="application-name" content="AI Teacher" />
+  <meta property="og:site_name" content="AI Teacher" />
   <meta property="og:title" content="AI Teacher — معلّمك الذكي التفاعلي" />
   <meta property="og:description" content="مساعد ذكي مجاني باللغة العربية للشرح، البرمجة، تحليل وتعديل الصور، والمكالمات الصوتية والمرئية." />
   <meta property="og:type" content="website" />
@@ -46,6 +48,35 @@
         document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
       } catch (e) {}
     })();
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "AI Teacher",
+        "alternateName": ["AI Teacher Interactive", "معلّمك الذكي التفاعلي"],
+        "url": "https://ai-teacher-backend-kappa.vercel.app/",
+        "inLanguage": "ar"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "AI Teacher",
+        "alternateName": "AI Teacher Interactive",
+        "url": "https://ai-teacher-backend-kappa.vercel.app/",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web, Windows, Android, iOS",
+        "description": "معلّم ذكي تفاعلي مجاني باللغة العربية و12 لغة للشرح، البرمجة، قراءة وتصدير ملفات PDF، تحليل وتعديل الصور، والمكالمات الصوتية والمرئية.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "inLanguage": ["ar","en","fr","es","de","it","pt","tr","ru","zh","ja","ko"]
+      }
+    ]
+  }
   </script>
 </head>
 <body class="robot-bg-page text-zinc-100 min-h-screen flex flex-col">
@@ -189,7 +220,7 @@
 
         <input id="imageFileInput" type="file" accept="image/*" class="hidden" />
         <input id="cameraFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
-        <input id="generalFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.xml,.sql,.log,.pdf,image/*" class="hidden" />
+        <input id="generalFileInput" type="file" multiple accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.xml,.sql,.log,.pdf,image/*" class="hidden" />
 
         <!-- شريط الأداة / الملف النصي النشط -->
         <div id="activeToolBar" class="hidden flex flex-wrap items-center gap-2 mb-2 px-1"></div>

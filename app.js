@@ -669,6 +669,8 @@ function formatBotMarkdown(text) {
     return stash(`<span class="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 font-semibold text-xs" dir="ltr" style="unicode-bidi:isolate;">${formatMathExpr(expr)}</span>`);
   });
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
+  html = html.replace(/^##### (.+)$/gm, '<h5 class="text-xs font-bold text-sky-200 mt-2 mb-0.5">$1</h5>');
+  html = html.replace(/^#### (.+)$/gm, '<h4 class="text-xs font-extrabold text-sky-300 mt-2.5 mb-1">$1</h4>');
   html = html.replace(/^### (.+)$/gm, '<h3 class="text-sm font-bold text-indigo-300 mt-3 mb-1">$1</h3>');
   html = html.replace(/^## (.+)$/gm, '<h2 class="text-base font-extrabold text-indigo-200 mt-3 mb-1.5">$1</h2>');
   html = html.replace(/^# (.+)$/gm, '<h1 class="text-lg font-extrabold text-white mt-2 mb-2">$1</h1>');
@@ -704,6 +706,7 @@ function formatBotMarkdown(text) {
     return `<div class="${cls}">${body}</div>`;
   });
   html = html.replace(/^\s*(?:---|\*\*\*)\s*$/gm, '<hr class="my-3 border-zinc-700/60" />');
+  html = html.replace(/^(?:[ \t]{2,})[-*] (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5 pr-5"><span class="text-sky-400 mt-1">◦</span><span>$1</span></div>');
   html = html.replace(/^[-*] (.+)$/gm, '<div class="flex items-start gap-1.5 my-0.5"><span class="text-indigo-400 mt-1">•</span><span>$1</span></div>');
   codeTokens.forEach((frag, i) => {
     html = html.replace(`@@CODE_${i}@@`, () => frag);
@@ -2394,8 +2397,16 @@ async function handleSendMessage(text) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة تعليمية جديدة مجاناً. لا تقل إنك لا تستطيع رسم الصور! اكتب وصفاً عربياً لطيفاً في سطر واحد، ثم أضف في نهاية ردك مباشرةً سطراً بهذا التنسيق الدقيق: IMAGE_PROMPT: <short vivid English visual description, clean educational illustration, no text, high detail>.";
     }
     let finalMessage = message;
-    if (pendingTextAttachment) {
-      finalMessage = `[مرفق: ${pendingTextAttachment.name}]\n${pendingTextAttachment.content}\n\n${message || "حلّل هذا المرفق ولخّص أهم ما فيه."}`;
+    if (pendingTextAttachments.length > 0) {
+      const totalLimit = 18000;
+      const perFileLimit = Math.max(3000, Math.floor(totalLimit / pendingTextAttachments.length));
+      const mergedAtt = pendingTextAttachments.map((att, idx) =>
+        `[مرفق ${idx + 1}: ${att.name}]\n${String(att.content || "").slice(0, perFileLimit)}`
+      ).join("\n\n---\n\n");
+      const defaultAsk = pendingTextAttachments.length > 1
+        ? "حلّل هذه المرفقات معاً وقارن أو ادمج أهم ما فيها بوضوح."
+        : "حلّل هذا المرفق ولخّص أهم ما فيه.";
+      finalMessage = `${mergedAtt}\n\n${message || defaultAsk}`;
       clearPendingTextAttachment();
     }
     bubble.dataset.streaming = "1";
@@ -2691,7 +2702,7 @@ const TOOL_MODE_PROMPTS = {
 };
 
 let activeToolMode = null;
-let pendingTextAttachment = null;
+let pendingTextAttachments = [];
 
 const toolsEl = {
   sheet: document.getElementById("toolsSheet"),
@@ -2748,11 +2759,18 @@ function renderActiveToolBar() {
       `<button type="button" id="chipClearToolMode" aria-label="إزالة الوضع" class="hover:text-white">×</button></span>`
     );
   }
-  if (pendingTextAttachment) {
+  const pdfCount = pendingTextAttachments.filter(att => att.isPdf && att.file).length;
+  pendingTextAttachments.forEach((att, idx) => {
     chips.push(
-      `<span class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 font-medium">` +
-      `<span>📄 ${escapeHtml(pendingTextAttachment.name)}</span>` +
-      `<button type="button" id="chipClearTextAtt" aria-label="إزالة المرفق" class="hover:text-rose-400">×</button></span>`
+      `<span class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 font-medium max-w-[230px]">` +
+      `<span class="truncate">📄 ${escapeHtml(att.name)}</span>` +
+      `<button type="button" data-clear-att="${idx}" aria-label="إزالة المرفق" class="hover:text-rose-400 shrink-0">×</button></span>`
+    );
+  });
+  if (pdfCount >= 2) {
+    chips.push(
+      `<button type="button" id="btnMergeAttachedPdfs" class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white font-bold border border-rose-400/50 transition">` +
+      `<span>دمج ${pdfCount} ملفات PDF</span></button>`
     );
   }
   toolsEl.activeToolBar.innerHTML = chips.join("");
@@ -2764,13 +2782,73 @@ function renderActiveToolBar() {
   document.getElementById("chipOpenCanvasNow")?.addEventListener("click", () => {
     toolsEl.cvModal?.classList.remove("hidden");
   });
-  document.getElementById("chipClearTextAtt")?.addEventListener("click", clearPendingTextAttachment);
+  toolsEl.activeToolBar.querySelectorAll("[data-clear-att]").forEach(btn => {
+    btn.addEventListener("click", () => clearPendingTextAttachment(Number(btn.dataset.clearAtt)));
+  });
+  document.getElementById("btnMergeAttachedPdfs")?.addEventListener("click", mergeAttachedPdfs);
 }
 
-function clearPendingTextAttachment() {
-  pendingTextAttachment = null;
-  if (toolsEl.generalFileInput) toolsEl.generalFileInput.value = "";
+function clearPendingTextAttachment(idx = null) {
+  if (typeof idx === "number" && idx >= 0 && idx < pendingTextAttachments.length) {
+    pendingTextAttachments.splice(idx, 1);
+  } else {
+    pendingTextAttachments = [];
+  }
+  if (pendingTextAttachments.length === 0 && toolsEl.generalFileInput) {
+    toolsEl.generalFileInput.value = "";
+  }
   renderActiveToolBar();
+}
+
+function loadPdfLib() {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-pdflib="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.PDFLib));
+      existing.addEventListener("error", reject);
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js";
+    s.dataset.pdflib = "1";
+    s.onload = () => resolve(window.PDFLib);
+    s.onerror = () => reject(new Error("تعذّر تحميل أداة دمج PDF"));
+    document.head.appendChild(s);
+  });
+}
+
+async function mergeAttachedPdfs() {
+  const pdfItems = pendingTextAttachments.filter(att => att.isPdf && att.file);
+  if (pdfItems.length < 2) return;
+  const { bubble: statusBubble } = createMessageBubble("bot", `جاري دمج **${pdfItems.length}** ملفات PDF على جهازك بدون قصّ...`, "PDF");
+  try {
+    const { PDFDocument } = await loadPdfLib();
+    const mergedPdf = await PDFDocument.create();
+    let totalPages = 0;
+    for (const item of pdfItems) {
+      const bytes = await item.file.arrayBuffer();
+      const srcPdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const copied = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
+      copied.forEach(p => mergedPdf.addPage(p));
+      totalPages += copied.length;
+    }
+    const mergedBytes = await mergedPdf.save();
+    const blob = new Blob([mergedBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const mergedName = `Merged_${pdfItems.length}_Files.pdf`;
+    statusBubble.innerHTML =
+      `<div class="text-sm text-zinc-100 mb-2">تم دمج <strong>${pdfItems.length}</strong> ملفات PDF بنجاح بالكامل (${totalPages} صفحة) ✅</div>` +
+      `<div class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-zinc-900 border border-zinc-700/80 shadow-md">` +
+      `<div class="flex items-center gap-3 min-w-0">` +
+      `<span class="inline-flex items-center justify-center px-2 py-1 rounded-md bg-rose-600 text-white text-[11px] font-extrabold shrink-0">PDF</span>` +
+      `<div class="min-w-0"><div class="text-sm font-bold text-white truncate" dir="ltr">${escapeHtml(mergedName)}</div>` +
+      `<div class="text-[11px] text-zinc-400">PDF • ${totalPages} صفحة • جاهز للفتح والحفظ</div></div></div>` +
+      `<a href="${url}" download="${escapeHtml(mergedName)}" target="_blank" rel="noopener noreferrer" class="px-4 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-xs font-bold text-white shrink-0">تحميل</a></div>`;
+    clearPendingTextAttachment();
+  } catch (err) {
+    statusBubble.innerHTML = formatMarkdown("حصل خطأ أثناء دمج ملفات **PDF**. تأكد من اتصالك بالإنترنت أو إن الملفات غير محمية بكلمة سر.");
+  }
 }
 
 function loadImageFileIntoAttachment(file) {
@@ -2862,7 +2940,7 @@ function renderNotebooks() {
     btn.addEventListener("click", () => {
       const nb = readNotebooks()[Number(btn.dataset.attachNb)];
       if (!nb) return;
-      pendingTextAttachment = { name: `ملاحظة: ${nb.title}`, content: nb.body };
+      pendingTextAttachments.push({ name: `ملاحظة: ${nb.title}`, content: nb.body, isPdf: false });
       renderActiveToolBar();
       toolsEl.nbModal?.classList.add("hidden");
     });
@@ -2893,39 +2971,45 @@ if (toolsEl.sheet) {
   });
 
   toolsEl.generalFileInput?.addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type.startsWith("image/")) {
-      loadImageFileIntoAttachment(file);
-      toolsEl.generalFileInput.value = "";
-      return;
-    }
-    if (file.name.toLowerCase().endsWith(".pdf")) {
-      toolsEl.generalFileInput.value = "";
-      const { bubble: statusBubble } = createMessageBubble("bot", `جاري قراءة ملف **${file.name}**...`, "PDF");
-      extractTextFromPdfFile(file)
-        .then(({ text, totalPages, pagesRead }) => {
-          if (!text.trim()) {
-            statusBubble.innerHTML = formatMarkdown("ملف **PDF** ده عبارة عن صور/سكان بدون نص قابل للقراءة — التقط منه لقطة شاشة وأرفقها كصورة وهقرأها وأشرحها لك فورًا!");
-            return;
-          }
-          pendingTextAttachment = { name: file.name, content: text };
-          renderActiveToolBar();
-          const pagesNote = totalPages > pagesRead ? ` (أول ${pagesRead} من ${totalPages} صفحة)` : ` (${totalPages} صفحة)`;
-          statusBubble.innerHTML = formatMarkdown(`تمت قراءة **${file.name}** بنجاح${pagesNote} ✅\nاكتب سؤالك الآن (مثلاً: *لخّص الملف* أو *اشرح أهم النقاط* أو *اعمل لي ملخص PDF*) واضغط **إرسال**!`);
-          el.userInput.focus();
-        })
-        .catch(() => {
-          statusBubble.innerHTML = formatMarkdown("حصل خطأ أثناء قراءة ملف **PDF**. تأكد من اتصالك بالإنترنت أو جرّب نسخ النص منه أو إرساله كصورة.");
-        });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      pendingTextAttachment = { name: file.name, content: String(reader.result || "").slice(0, 12000) };
-      renderActiveToolBar();
-    };
-    reader.readAsText(file);
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    toolsEl.generalFileInput.value = "";
+    files.forEach((file) => {
+      if (file.type.startsWith("image/")) {
+        loadImageFileIntoAttachment(file);
+        return;
+      }
+      if (file.name.toLowerCase().endsWith(".pdf")) {
+        const { bubble: statusBubble } = createMessageBubble("bot", `جاري قراءة ملف **${file.name}**...`, "PDF");
+        extractTextFromPdfFile(file)
+          .then(({ text, totalPages, pagesRead }) => {
+            pendingTextAttachments.push({ name: file.name, content: text || "", isPdf: true, file });
+            renderActiveToolBar();
+            if (!text.trim()) {
+              statusBubble.innerHTML = formatMarkdown(`تم إرفاق **${file.name}** للدمج (لكن الملف صور/سكان بدون نص قابل للقراءة بالمحادثة).`);
+              return;
+            }
+            const pagesNote = totalPages > pagesRead ? ` (أول ${pagesRead} من ${totalPages} صفحة)` : ` (${totalPages} صفحة)`;
+            const mergeHint = pendingTextAttachments.filter(a => a.isPdf && a.file).length >= 2
+              ? "\nتقدري تضغطي **دمج ملفات PDF** فوق مربع الكتابة لدمجهم فوراً على جهازك بالكامل!"
+              : "";
+            statusBubble.innerHTML = formatMarkdown(`تمت قراءة **${file.name}** بنجاح${pagesNote} ✅\nاكتب سؤالك الآن واضغط **إرسال**!${mergeHint}`);
+            el.userInput.focus();
+          })
+          .catch(() => {
+            pendingTextAttachments.push({ name: file.name, content: "", isPdf: true, file });
+            renderActiveToolBar();
+            statusBubble.innerHTML = formatMarkdown(`تم إرفاق **${file.name}** للدمج، لكن تعذّر استخراج النص منه للمحادثة.`);
+          });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingTextAttachments.push({ name: file.name, content: String(reader.result || "").slice(0, 12000), isPdf: false });
+        renderActiveToolBar();
+      };
+      reader.readAsText(file);
+    });
   });
 
   toolsEl.modeBtns.forEach(btn => {
