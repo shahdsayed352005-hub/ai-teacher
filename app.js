@@ -5326,8 +5326,9 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
       });
       if (error) throw error;
       _setCloudStatus("تم إرسال رابط الدخول لبريدك الإلكتروني ✅ افتحه لتفعيل المزامنة.");
-    } catch {
-      _setCloudStatus("تعذّر إرسال الرابط — تأكد من الإيميل أو حاول بعد دقيقة.", true);
+    } catch (err) {
+      const detail = err?.message ? ` (${err.message})` : "";
+      _setCloudStatus(`تعذّر إرسال الرابط${detail}`, true);
     }
   });
 
