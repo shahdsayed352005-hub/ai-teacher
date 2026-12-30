@@ -110,23 +110,36 @@ export default async function handler(req, res) {
   if (generationConfig && typeof generationConfig === "object") {
     sanitizedBody.generationConfig = {
       ...generationConfig,
-      maxOutputTokens: Math.min(Number(generationConfig.maxOutputTokens) || 4096, 8192)
+      maxOutputTokens: Math.min(Math.max(Number(generationConfig.maxOutputTokens) || 4096, 2048), 8192)
     };
+  } else {
+    sanitizedBody.generationConfig = { maxOutputTokens: 4096 };
   }
 
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
     let { res: apiRes, data } = await postWithRetry(endpoint, sanitizedBody, 2);
-    // إعادة محاولة واحدة تلقائياً إذا عاد الرد مقطوعاً بشكل غير طبيعي (مثل عنوان فقط أو **)
+    // إعادة محاولة واحدة تلقائياً إذا عاد الرد مقطوعاً مبكراً (عنوان فقط، نهاية ناقصة، أو MAX_TOKENS)
     if (apiRes.ok) {
-      const txt = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+      const cand = data?.candidates?.[0];
+      const outTxt = String(cand?.content?.parts?.[0]?.text || "").trim();
+      const lastLine = (outTxt.split(/\n/).pop() || "").trim();
+      const finishReason = String(cand?.finishReason || "");
       const looksCutOff =
-        (txt.length > 0 && txt.length < 180 && (/(?:^|\n)#{1,6}\s*(?:\d+\.?\s*)?$/.test(txt) || /\*\*\s*$/.test(txt) || /[:\-]\s*$/.test(txt))) ||
-        (txt.length > 0 && txt.length < 60 && /^#/.test(txt));
+        outTxt.length > 0 && (
+          (outTxt.length < 300 && (
+            /^#{1,6}\s+/.test(lastLine) ||
+            /\*\*\s*$/.test(outTxt) ||
+            /[:\-،]\s*$/.test(outTxt) ||
+            /\sو$/.test(outTxt)
+          )) ||
+          (outTxt.length < 90 && /^#/.test(outTxt)) ||
+          (finishReason === "MAX_TOKENS" && outTxt.length < 600)
+        );
       if (looksCutOff) {
         const retry = await postWithRetry(endpoint, sanitizedBody, 1);
         const retryTxt = String(retry.data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-        if (retry.res.ok && retryTxt.length > txt.length) {
+        if (retry.res.ok && retryTxt.length > outTxt.length) {
           apiRes = retry.res;
           data = retry.data;
         }
