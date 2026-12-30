@@ -25,12 +25,13 @@
 <p>المحادثات المحفوظة والدفاتر والملاحظات والإعدادات (الثيم واللغة والصوت وسرعته والشخصية) تُحفظ في مساحة التخزين المحلية لمتصفحك أو جهازك. لا نملك نسخة منها، وتُحذف عند مسح بيانات المتصفح أو التطبيق.</p>
 
 <h2>2.1 المزامنة السحابية الاختيارية</h2>
-<p>إذا اخترت تسجيل الدخول برابط يصلك على بريدك، نحفظ نسخة من بياناتك في قاعدة بيانات <strong>Supabase</strong> مرتبطة بحسابك فقط، لتظهر على أجهزتك الأخرى: المحادثات المحفوظة (بدون الصور المرفقة)، دفاتر الملاحظات، دروس التعلّم، المساعدون المخصّصون، تقدّم مختبر البرمجة، وإعدادات الصوت والمظهر واللغة. نستخدم بريدك فقط لتسجيل الدخول. بدون تسجيل الدخول تبقى بياناتك على جهازك فقط. يمكنك حذف بياناتك السحابية بطلب عبر البريد أدناه.</p>
+<p>إذا اخترت إنشاء حساب بالبريد الإلكتروني وكلمة مرور، نحفظ نسخة من بياناتك في قاعدة بيانات <strong>Supabase</strong> مرتبطة بحسابك فقط، لتظهر على أجهزتك الأخرى: المحادثات المحفوظة (بدون الصور المرفقة)، دفاتر الملاحظات، دروس التعلّم، المساعدون المخصّصون، تقدّم مختبر البرمجة، وإعدادات الصوت والمظهر واللغة. نستخدم بريدك فقط لتسجيل الدخول، وكلمة المرور تُحفظ مُشفّرة لدى مزوّد الحسابات ولا نراها. بدون تسجيل الدخول تبقى بياناتك على جهازك فقط. يمكنك حذف بياناتك السحابية بطلب عبر البريد أدناه.</p>
 
 <h2>3. ما يُرسَل إلى الخدمات للحصول على الرد</h2>
 <ul>
 <li>عند إرسال رسالة، تُرسَل نصوص المحادثة، وأي صورة ترفعها أو لقطة كاميرا تختار إرسالها، إلى خادم التطبيق ثم إلى <strong>خادم ذكاء اصطناعي خارجي</strong> لتوليد الرد.</li>
 <li>عند استخدام "الصوت الطبيعي"، يُرسَل نص الرد إلى خدمة الذكاء الاصطناعي الخارجية لتحويله إلى صوت.</li>
+<li>عند طلب توليد صورة، يُرسَل وصف الصورة إلى خدمة توليد صور مجانية خارجية (Pollinations).</li>
 <li>التعرّف على كلامك أثناء المكالمة الصوتية يتم عبر ميزة التعرّف على الكلام في متصفحك أو نظام جهازك، وقد تعالجه الجهة المزوّدة للمتصفح وفق سياستها.</li>
 <li>في الخدمة المجانية الخارجية، قد تُستخدم المدخلات والمخرجات لتحسين جودة الخدمة وقد يخضع بعضها للمراجعة. <strong>لا ترسل معلومات شخصية أو حساسة.</strong></li>
 </ul>
@@ -58,12 +59,13 @@
 <h2>2. Stored on your device only</h2>
 <p>Saved chats, notebooks, notes and settings are kept in your browser's or device's local storage. We don't hold a copy, and clearing your browser or app data deletes them.</p>
 <h2>2.1 Optional cloud sync</h2>
-<p>If you choose to sign in with an email link, a copy of your data is stored in a <strong>Supabase</strong> database tied to your account only, so it appears on your other devices: saved chats (without attached images), notebooks, learning notes, custom assistants, coding-lab progress, and voice/theme/language settings. We use your email only to sign you in. Without signing in, your data stays on your device only. You can request deletion of your cloud data via the email below.</p>
+<p>If you choose to create an account with an email and password, a copy of your data is stored in a <strong>Supabase</strong> database tied to your account only, so it appears on your other devices: saved chats (without attached images), notebooks, learning notes, custom assistants, coding-lab progress, and voice/theme/language settings. We use your email only to sign you in, and your password is stored hashed by the account provider (we cannot see it). Without signing in, your data stays on your device only. You can request deletion of your cloud data via the email below.</p>
 
 <h2>3. What is sent to get a reply</h2>
 <ul>
 <li>When you send a message, the conversation text, plus any image you upload or camera frame you choose to send, goes to the app's server and then to an <strong>external AI service</strong> to generate the reply.</li>
 <li>If you use the "natural voice", the reply text is sent to the external AI service to be turned into speech.</li>
+<li>When you ask for an image to be generated, the image description is sent to a free external image-generation service (Pollinations).</li>
 <li>Speech recognition during voice calls is performed by your browser or operating system and may be processed by its provider under its own policy.</li>
 <li>On the external free tier, inputs and outputs may be used to improve service quality and may be reviewed. <strong>Please don't submit personal or sensitive information.</strong></li>
 </ul>

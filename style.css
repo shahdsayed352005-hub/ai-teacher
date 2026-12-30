@@ -1,9 +1,30 @@
 /* التنسيقات المخصصة لمشروع AI Teacher — الوضع الداكن + ألوان الطيف + وضع المكالمة */
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
 body {
   font-family: 'Cairo', 'Inter', system-ui, sans-serif;
   background-color: #09090b;
   color: #f4f4f5;
+}
+
+/* إخفاء القائمة الجانبية تماماً عند إغلاقها لمنع التمرير الأفقي أو ظهور طرفها على الموبايل */
+#settingsDrawer {
+  transition: transform 0.3s ease, visibility 0.3s ease;
+}
+#settingsDrawer.translate-x-full {
+  pointer-events: none;
+  visibility: hidden;
+}
+#settingsDrawer.translate-x-0 {
+  pointer-events: auto;
+  visibility: visible;
 }
 
 /* خلفية الروبوت الخارجية للصفحة مع طبقة داكنة لوضوح النصوص */

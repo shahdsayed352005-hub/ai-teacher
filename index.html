@@ -79,37 +79,37 @@
   }
   </script>
 </head>
-<body class="robot-bg-page text-zinc-100 min-h-screen flex flex-col">
+<body class="robot-bg-page text-zinc-100 min-h-screen flex flex-col overflow-x-hidden">
 
   <!-- الرأس (Header) نظيف وبسيط -->
   <header class="bg-black/80 backdrop-blur-md border-b border-zinc-900 sticky top-0 z-20">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <div class="max-w-5xl mx-auto px-2 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-1 sm:gap-3">
+      <div class="flex items-center gap-1.5 sm:gap-3 min-w-0">
         <!-- زر القائمة الجانبية الحديثة -->
         <button
           id="btnOpenSettings"
           type="button"
           title="القائمة والمحادثات والإعدادات"
           aria-label="فتح القائمة"
-          class="w-10 h-10 rounded-full hover:bg-zinc-900 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+          class="w-8 h-8 sm:w-10 sm:h-10 rounded-full hover:bg-zinc-900 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
         >
           <i data-lucide="menu" class="w-5 h-5"></i>
         </button>
 
-        <img src="assets/favicon.svg" alt="شعار AI Teacher" class="w-8 h-8 rounded-lg shadow-sm shrink-0" />
-        <div class="flex items-center gap-2">
-          <h1 class="text-base sm:text-lg font-bold text-white leading-tight">AI Teacher</h1>
+        <img src="assets/favicon.svg" alt="شعار AI Teacher" class="w-6 h-6 sm:w-8 sm:h-8 rounded-lg shadow-sm shrink-0" />
+        <div class="flex items-center gap-1 sm:gap-2 min-w-0">
+          <h1 class="text-xs sm:text-lg font-bold text-white leading-tight whitespace-nowrap">AI Teacher</h1>
           <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400" title="متصل"></span>
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
         <button
           id="btnSaveChat"
           type="button"
           title="حفظ المحادثة"
           aria-label="حفظ المحادثة"
-          class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-emerald-400 flex items-center justify-center transition-colors"
+          class="w-8 h-8 sm:w-9 sm:h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-emerald-400 flex items-center justify-center transition-colors shrink-0"
         >
           <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
         </button>
@@ -118,17 +118,17 @@
           type="button"
           title="تصدير المحادثة"
           aria-label="تصدير المحادثة"
-          class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-indigo-400 flex items-center justify-center transition-colors"
+          class="w-8 h-8 sm:w-9 sm:h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-indigo-400 flex items-center justify-center transition-colors shrink-0"
         >
           <i data-lucide="download" class="w-4 h-4"></i>
         </button>
-      <button id="btnExportFullChatPdf" type="button" title="تصدير المحادثة كلها كـ PDF" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-bold text-indigo-300 shrink-0 transition-colors">PDF</button>
+      <button id="btnExportFullChatPdf" type="button" title="تصدير المحادثة كلها كـ PDF" class="px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[10px] sm:text-[11px] font-bold text-indigo-300 shrink-0 transition-colors">PDF</button>
         <button
           id="btnClearChat"
           type="button"
           title="محادثة جديدة"
           aria-label="محادثة جديدة"
-          class="w-9 h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center transition-colors"
+          class="w-8 h-8 sm:w-9 sm:h-9 rounded-full hover:bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center transition-colors shrink-0"
         >
           <i data-lucide="square-pen" class="w-4 h-4"></i>
         </button>
@@ -137,7 +137,7 @@
           type="button"
           title="حسابي والصورة الشخصية"
           aria-label="حسابي"
-          class="w-9 h-9 rounded-full bg-zinc-900 hover:ring-2 hover:ring-blue-500/70 border border-zinc-700 text-blue-300 flex items-center justify-center overflow-hidden transition-all shrink-0 mr-1"
+          class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-zinc-900 hover:ring-2 hover:ring-blue-500/70 border border-zinc-700 text-blue-300 flex items-center justify-center overflow-hidden transition-all shrink-0 mr-0.5 sm:mr-1"
         >
           <span id="headerAccountAvatar" class="w-full h-full flex items-center justify-center text-xs font-bold">
             <i data-lucide="user" class="w-4 h-4 text-zinc-300"></i>
@@ -227,13 +227,13 @@
         <div id="activeToolBar" class="hidden flex flex-wrap items-center gap-2 mb-2 px-1"></div>
 
         <div id="spectrumInputShell" class="spectrum-input-shell">
-          <form id="chatForm" class="bg-zinc-950 rounded-[1rem] p-1.5 flex items-center gap-1.5">
+          <form id="chatForm" class="bg-zinc-950 rounded-[1rem] p-1 sm:p-1.5 flex items-center gap-1 sm:gap-1.5">
             <button
               id="btnAttachImage"
               type="button"
               title="إرفاق ملفات أو فتح الأدوات"
               aria-label="إرفاق وأدوات"
-              class="w-10 h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900 flex items-center justify-center transition-colors shrink-0"
+              class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900 flex items-center justify-center transition-colors shrink-0"
             >
               <i data-lucide="paperclip" class="w-5 h-5"></i>
             </button>
@@ -251,7 +251,7 @@
               type="button"
               title="إرسال رسالة صوتية"
               aria-label="إرسال رسالة صوتية"
-              class="w-10 h-10 rounded-xl bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors shrink-0"
+              class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors shrink-0"
             >
               <i data-lucide="mic" class="w-4 h-4"></i>
             </button>
@@ -261,7 +261,7 @@
               type="button"
               title="مكالمة صوتية مباشرة"
               aria-label="بدء مكالمة صوتية"
-              class="w-10 h-10 rounded-xl bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 hover:bg-emerald-900 flex items-center justify-center transition-colors shrink-0"
+              class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 hover:bg-emerald-900 flex items-center justify-center transition-colors shrink-0"
             >
               <i data-lucide="phone-call" class="w-4 h-4"></i>
             </button>
@@ -269,7 +269,7 @@
             <button
               id="btnSend"
               type="submit"
-              class="inline-flex items-center gap-1.5 bg-gradient-to-l from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm px-4 sm:px-5 py-2.5 rounded-xl transition-all shadow-sm shrink-0"
+              class="inline-flex items-center gap-1 sm:gap-1.5 bg-gradient-to-l from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-xs sm:text-sm px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-xl transition-all shadow-sm shrink-0"
             >
               <span>إرسال</span>
               <i data-lucide="send" class="w-4 h-4"></i>
