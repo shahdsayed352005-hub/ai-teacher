@@ -18,3 +18,8 @@ python -m http.server 5500
    GEMINI_API_KEY=مفتاحك_هنا node server.js
    ```
 3. افتح المتصفح على `http://localhost:3000` وفعّل خيار **«استخدام الخادم الوسيط الآمن»** من الإعدادات.
+
+## المزامنة بين الأجهزة (Supabase + حساب Google)
+1. شغّل `supabase_setup.sql` في Supabase ← SQL Editor.
+2. فعّل Google في Authentication ← Providers، وأضف رابط موقعك في Authentication ← URL Configuration (Site URL وRedirect URLs).
+3. أعد نشر المشروع على Vercel.

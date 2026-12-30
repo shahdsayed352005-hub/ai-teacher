@@ -3459,8 +3459,8 @@ function pickNonRepeatingIndex(storageKey, len) {
 
 function renderAvatarInto(el, profile, sizeClass = "text-xs") {
   if (!el) return;
-  if (profile?.avatar && profile.avatar.startsWith("data:image/")) {
-    el.innerHTML = `<img src="${profile.avatar}" alt="${escapeHtml(profile.name || "")}" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:9999px;" />`;
+  if (profile?.avatar && (profile.avatar.startsWith("data:image/") || /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//i.test(profile.avatar))) {
+    el.innerHTML = `<img referrerpolicy="no-referrer" src="${profile.avatar}" alt="${escapeHtml(profile.name || "")}" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:9999px;" />`;
   } else if (profile?.name && profile.name.trim()) {
     const initial = profile.name.trim().charAt(0).toUpperCase();
     el.innerHTML = `<span class="${sizeClass} font-bold text-blue-200 leading-none select-none">${escapeHtml(initial)}</span>`;
@@ -5159,6 +5159,7 @@ function _renderCloudAuthState(user) {
     outBox.classList.add("hidden");
     inBox.classList.remove("hidden");
     if (emailEl) emailEl.textContent = user.email || "حساب متصل";
+    try { _applyGoogleProfile(user); } catch {}
   } else {
     badge.textContent = "غير متصلة";
     badge.className = "text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-400";
@@ -5182,7 +5183,7 @@ function _loadSupabaseSdk() {
     s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
     s.dataset.supabaseSdk = "1";
     s.onload = () => resolve(window.supabase);
-    s.onerror = () => reject(new Error("تعذّر تحميل أداة المزامنة"));
+    s.onerror = () => { s.remove(); reject(new Error("تعذّر تحميل أداة المزامنة")); };
     document.head.appendChild(s);
   });
 }
@@ -5202,6 +5203,7 @@ async function _getSupabaseClient() {
     _renderCloudAuthState(u);
     if (u) {
       syncSavedChatsWithCloud(false).catch(() => {});
+      _syncUserData(false).catch(() => {});
     }
   });
   return _supabaseClient;
@@ -5215,7 +5217,7 @@ async function _pushOneChatToCloud(chat) {
       id: String(chat.id),
       user_id: _supabaseUser.id,
       title: String(chat.title || "محادثة محفوظة").slice(0, 120),
-      messages: Array.isArray(chat.history) ? chat.history : [],
+      messages: _stripImagesFromHistory(chat.history),
       updated_at: new Date().toISOString()
     }, { onConflict: "id" });
   } catch {}
@@ -5276,7 +5278,7 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
           id: String(c.id),
           user_id: user.id,
           title: String(c.title || "محادثة محفوظة").slice(0, 120),
-          messages: Array.isArray(c.history) ? c.history : [],
+          messages: _stripImagesFromHistory(c.history),
           updated_at: new Date().toISOString()
         })),
         { onConflict: "id" }
@@ -5295,7 +5297,6 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
   const btnSync = _cloudEl("btnCloudSyncNow");
   const emailInput = _cloudEl("cloudEmailInput");
   if (!btnMagic) return;
-
   btnMagic?.addEventListener("click", async () => {
     const email = (emailInput?.value || "").trim();
     if (!email || !email.includes("@")) {
@@ -5317,13 +5318,17 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
     }
   });
 
-  btnSync?.addEventListener("click", () => syncSavedChatsWithCloud(true));
+  btnSync?.addEventListener("click", async () => { await syncSavedChatsWithCloud(true); await _syncUserData(true, true); });
 
   btnOut?.addEventListener("click", async () => {
     try {
       const sb = await _getSupabaseClient();
       await sb.auth.signOut();
       _renderCloudAuthState(null);
+      try {
+        const p = getUserProfile();
+        if (p && /googleusercontent\.com/i.test(p.avatar || "")) { saveUserProfile(null); applyUserGreeting(); }
+      } catch {}
       _setCloudStatus("تم تسجيل الخروج من المزامنة السحابية.");
     } catch {}
   });
@@ -5362,4 +5367,208 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
     });
     obs.observe(accModal, { attributes: true, attributeFilter: ["class"] });
   }
+})();
+
+// =========================================================================
+// مزامنة بيانات الحساب بين الأجهزة + صورة واسم حساب Google
+// (الدفاتر، دروس التعلّم، المساعدون المخصّصون، تقدّم المختبر، الإعدادات)
+// =========================================================================
+const _SYNC_META_KEY = "ai_teacher_sync_meta_v1";
+const _SYNC_PUSHED_KEY = "ai_teacher_sync_pushed_v1";
+const _SYNC_LISTS = {
+  "ai_teacher_notebooks_v1": { cap: 50, id: (x) => (x && (x.id || ((x.createdAt || "") + "|" + (x.title || "")))) || JSON.stringify(x), sort: "createdAt" },
+  "ai_teacher_learned_notes_v1": { cap: 30, id: (x) => (typeof x === "string" ? x : JSON.stringify(x)) },
+  "ai_teacher_custom_personas_v1": { cap: 30, id: (x) => (x && x.id) || JSON.stringify(x) },
+  "ai_teacher_codelab_done_v1": { cap: 200, id: (x) => String(x) }
+};
+const _SYNC_VALUES = [
+  "ai_teacher_speech_rate_v1", "ai_teacher_tts_voice_v1", "ai_teacher_theme_v1",
+  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1"
+];
+const _SYNC_ALL = Object.keys(_SYNC_LISTS).concat(_SYNC_VALUES);
+
+const _origSetItem = Storage.prototype.setItem;
+const _origRemoveItem = Storage.prototype.removeItem;
+
+function _jsonRead(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }
+}
+function _jsonWrite(key, obj) {
+  try { _origSetItem.call(localStorage, key, JSON.stringify(obj)); } catch {}
+}
+
+let _syncPushTimer = null;
+function _syncMark(key) {
+  if (_SYNC_ALL.indexOf(key) === -1) return;
+  const meta = _jsonRead(_SYNC_META_KEY);
+  meta[key] = Date.now();
+  _jsonWrite(_SYNC_META_KEY, meta);
+  if (_supabaseUser) {
+    clearTimeout(_syncPushTimer);
+    _syncPushTimer = setTimeout(() => { _syncPushDirty().catch(() => {}); }, 3000);
+  }
+}
+Storage.prototype.setItem = function (k, v) {
+  _origSetItem.call(this, k, v);
+  if (this === window.localStorage) _syncMark(k);
+};
+Storage.prototype.removeItem = function (k) {
+  _origRemoveItem.call(this, k);
+  if (this === window.localStorage) _syncMark(k);
+};
+
+function _stripImagesFromHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history.map((turn) => {
+    if (!turn || !Array.isArray(turn.parts)) return turn;
+    const parts = turn.parts.filter((p) => !(p && (p.inline_data || p.inlineData)));
+    if (parts.length === turn.parts.length) return turn;
+    if (!parts.length) parts.push({ text: "[صورة مرفقة — لا تُزامَن بين الأجهزة]" });
+    return Object.assign({}, turn, { parts });
+  });
+}
+
+function _parseList(v) {
+  try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+function _mergeLists(local, remote, cfg) {
+  const seen = new Set(); const out = [];
+  for (const item of local.concat(remote)) {
+    const id = cfg.id(item);
+    if (seen.has(id)) continue;
+    seen.add(id); out.push(item);
+  }
+  if (cfg.sort) out.sort((a, b) => String((b && b[cfg.sort]) || "").localeCompare(String((a && a[cfg.sort]) || "")));
+  return out.slice(0, cfg.cap);
+}
+
+async function _syncPushDirty(forceRows) {
+  if (!_supabaseUser) return;
+  const sb = await _getSupabaseClient();
+  const meta = _jsonRead(_SYNC_META_KEY);
+  const pushed = _jsonRead(_SYNC_PUSHED_KEY);
+  const rows = forceRows ? forceRows.slice() : [];
+  if (!forceRows) {
+    for (const k of _SYNC_ALL) {
+      if ((meta[k] || 0) > (pushed[k] || 0)) {
+        const v = localStorage.getItem(k);
+        if (v !== null) rows.push({ key: k, value: v, ts: meta[k] });
+      }
+    }
+  }
+  if (!rows.length) return;
+  const { error } = await sb.from("user_data").upsert(
+    rows.map((r) => ({ user_id: _supabaseUser.id, key: r.key, value: r.value, updated_at: new Date(r.ts).toISOString() })),
+    { onConflict: "user_id,key" }
+  );
+  if (error) throw error;
+  for (const r of rows) pushed[r.key] = r.ts;
+  _jsonWrite(_SYNC_PUSHED_KEY, pushed);
+}
+
+let _syncRunning = false;
+let _syncLastRun = 0;
+async function _syncUserData(showFeedback = false, allowReload = false) {
+  if (_syncRunning) return;
+  if (!showFeedback && Date.now() - _syncLastRun < 15000) return;
+  _syncRunning = true;
+  try {
+    const sb = await _getSupabaseClient();
+    const { data: { session } } = await sb.auth.getSession();
+    const user = session?.user || null;
+    if (!user) return;
+    _supabaseUser = user;
+    const { data: remote, error } = await sb.from("user_data").select("key,value,updated_at").eq("user_id", user.id);
+    if (error) throw error;
+    const byKey = {};
+    for (const r of (remote || [])) byKey[r.key] = r;
+
+    const meta = _jsonRead(_SYNC_META_KEY);
+    const pushed = _jsonRead(_SYNC_PUSHED_KEY);
+    const toPush = [];
+    const changedLocal = [];
+
+    for (const k of _SYNC_ALL) {
+      const r = byKey[k];
+      const lv = localStorage.getItem(k);
+      const rt = r ? (Date.parse(r.updated_at) || 0) : 0;
+      const lt = meta[k] || 0;
+      const cfg = _SYNC_LISTS[k];
+      if (cfg) {
+        const a = _parseList(lv), b = _parseList(r && r.value);
+        if (!a.length && !b.length) continue;
+        const mj = JSON.stringify(_mergeLists(a, b, cfg));
+        if (mj !== (lv || "[]")) {
+          _origSetItem.call(localStorage, k, mj);
+          changedLocal.push(k);
+        }
+        if (!r || mj !== r.value) {
+          const ts = Date.now(); meta[k] = ts; toPush.push({ key: k, value: mj, ts });
+        } else { meta[k] = rt; pushed[k] = rt; }
+      } else if (r && rt > lt && r.value !== lv) {
+        _origSetItem.call(localStorage, k, r.value);
+        meta[k] = rt; pushed[k] = rt; changedLocal.push(k);
+      } else if (lv !== null && (!r || lt > rt) && (!r || r.value !== lv)) {
+        const ts = lt || Date.now(); meta[k] = ts; toPush.push({ key: k, value: lv, ts });
+      }
+    }
+    _jsonWrite(_SYNC_META_KEY, meta);
+    _jsonWrite(_SYNC_PUSHED_KEY, pushed);
+    if (toPush.length) await _syncPushDirty(toPush);
+    _syncLastRun = Date.now();
+
+    if (changedLocal.indexOf("ai_teacher_notebooks_v1") !== -1) { try { renderNotebooks(); } catch {} }
+    if (changedLocal.indexOf("ai_teacher_learned_notes_v1") !== -1) { try { renderLearnedNotes(); } catch {} }
+    const needsReload = changedLocal.some((k) => k !== "ai_teacher_notebooks_v1" && k !== "ai_teacher_learned_notes_v1");
+    if (needsReload && (allowReload || !sessionStorage.getItem("ai_sync_reloaded"))) {
+      try { sessionStorage.setItem("ai_sync_reloaded", "1"); } catch {}
+      if (showFeedback) _setCloudStatus("تمت المزامنة ✅ — جاري تطبيق إعداداتك...");
+      setTimeout(() => location.reload(), showFeedback ? 1200 : 400);
+      return;
+    }
+    if (showFeedback) _setCloudStatus("تمت مزامنة كل بياناتك بنجاح ✅");
+  } catch (err) {
+    if (showFeedback) _setCloudStatus("تعذّرت مزامنة البيانات — تأكد من تنفيذ كود جدول user_data في Supabase.", true);
+  } finally {
+    _syncRunning = false;
+  }
+}
+
+// صورة واسم حساب Google
+function _applyGoogleProfile(user) {
+  const m = user.user_metadata || {};
+  const email = user.email || m.email || "";
+  const gName = String(m.full_name || m.name || (email ? email.split("@")[0] : "")).trim().slice(0, 40);
+  const pic = String(m.avatar_url || m.picture || "");
+  if (!gName || (!pic && !m.full_name && !m.name)) return; // لا نغيّر الملف الشخصي إلا لحسابات Google
+  const cur = getUserProfile();
+  const manualAvatar = cur && cur.avatar && cur.avatar.startsWith("data:image/");
+  const googlePic = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//i.test(pic) ? pic : "";
+  const sameAccount = cur && cur.email && cur.email.toLowerCase() === email.toLowerCase();
+  const next = {
+    name: sameAccount && cur.name ? cur.name : gName,
+    email,
+    avatar: manualAvatar ? cur.avatar : (googlePic || (sameAccount ? (cur.avatar || "") : ""))
+  };
+  if (cur && cur.name === next.name && cur.email === next.email && cur.avatar === next.avatar) return;
+  saveUserProfile(next);
+  applyUserGreeting();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!_supabaseUser) return;
+  if (document.hidden) { _syncPushDirty().catch(() => {}); }
+  else { _syncUserData(false).catch(() => {}); }
+});
+
+// استعادة الجلسة تلقائيًا عند فتح التطبيق إذا كان المستخدم مسجّلًا من قبل
+(function restoreCloudSession() {
+  try {
+    const has = Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k));
+    if (!has) return;
+    _getSupabaseClient()
+      .then((sb) => sb.auth.getSession())
+      .then(({ data }) => { if (data?.session?.user) _renderCloudAuthState(data.session.user); })
+      .catch(() => {});
+  } catch {}
 })();
