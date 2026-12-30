@@ -5288,7 +5288,7 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
 
     if (showFeedback) _setCloudStatus(`تمت المزامنة بنجاح (${mergedList.length} محادثة) ✅`);
   } catch (err) {
-    if (showFeedback) _setCloudStatus("تعذّرت المزامنة حالياً — تأكد من تنفيذ كود جدول saved_chats في Supabase.", true);
+    if (showFeedback) { const d = [err?.code, err?.message || String(err)].filter(Boolean).join(": "); _setCloudStatus(`تعذّرت مزامنة المحادثات (${d})`, true); }
   }
 }
 
@@ -5541,7 +5541,7 @@ async function _syncPushDirty(forceRows) {
   }
   if (!rows.length) return;
   const { error } = await sb.from("user_data").upsert(
-    rows.map((r) => ({ user_id: _supabaseUser.id, key: r.key, value: r.value, updated_at: new Date(r.ts).toISOString() })),
+    rows.map((r) => ({ user_id: _supabaseUser.id, key: r.key, value: r.value, updated_at: new Date(Number(r.ts) || Date.now()).toISOString() })),
     { onConflict: "user_id,key" }
   );
   if (error) throw error;
@@ -5611,7 +5611,7 @@ async function _syncUserData(showFeedback = false, allowReload = false) {
     }
     if (showFeedback) _setCloudStatus("تمت مزامنة كل بياناتك بنجاح ✅");
   } catch (err) {
-    if (showFeedback) _setCloudStatus("تعذّرت مزامنة البيانات — تأكد من تنفيذ كود جدول user_data في Supabase.", true);
+    if (showFeedback) { const d = [err?.code, err?.message || String(err)].filter(Boolean).join(": "); _setCloudStatus(`تعذّرت مزامنة البيانات (${d})`, true); }
   } finally {
     _syncRunning = false;
   }
