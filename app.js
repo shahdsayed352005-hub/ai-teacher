@@ -148,8 +148,11 @@ function saveCurrentConversation(isAutoSave = false) {
 }
 
 function autoSaveActiveChatIfNeeded() {
-  if (appState.activeChatId && appState.conversationHistory.length > 0) {
-    saveCurrentConversation(true);
+  if (appState.conversationHistory.length > 0) {
+    if (!appState.activeChatId) {
+      setActiveChatId(Date.now().toString());
+    }
+    saveCurrentConversation(false);
   }
 }
 
@@ -757,6 +760,10 @@ async function streamTextIntoElement(targetEl, fullText) {
     current += (i === 0 ? "" : " ") + words[i];
     targetEl.innerHTML = formatBotMarkdown(current) + '<span class="inline-block w-1.5 h-4 spectrum-gradient rounded-full align-middle animate-pulse mr-1"></span>';
     el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+    if (appState.activeChatId && Date.now() - _lastBroadcastAt > 250) {
+      _lastBroadcastAt = Date.now();
+      _broadcastLiveChat({ chatId: String(appState.activeChatId), phase: "stream", text: current });
+    }
     await new Promise(r => setTimeout(r, 20));
   }
   targetEl.innerHTML = formatBotMarkdown(fullText);
@@ -2382,7 +2389,10 @@ async function handleSendMessage(text) {
 
   el.userInput.value = "";
   clearPendingImage();
-  createMessageBubble("user", message || "حلّل هذه الصورة من فضلك", "", attached?.dataUrl || null);
+  const _liveText = message || "حلّل هذه الصورة من فضلك";
+  if (!appState.activeChatId) setActiveChatId(Date.now().toString());
+  createMessageBubble("user", _liveText, "", attached?.dataUrl || null);
+  _broadcastLiveChat({ chatId: String(appState.activeChatId), phase: "user", userText: _liveText });
 
   if (appState.mode === "rules" && !attached) {
     const result = getRuleBasedReply(message);
@@ -2505,6 +2515,14 @@ async function handleSendMessage(text) {
       bubble.appendChild(actionWrap);
     }
     autoSaveActiveChatIfNeeded();
+    if (appState.activeChatId && result?.reply) {
+      _broadcastLiveChat({
+        chatId: String(appState.activeChatId),
+        phase: "done",
+        text: result.reply,
+        history: (appState.conversationHistory || []).map(t => ({ role: t.role, parts: [{ text: getTurnText(t) || "[صورة مرفقة]" }] }))
+      });
+    }
     if (typeof maybePromptForRating === "function") maybePromptForRating();
     if (activeToolMode === "canvas" && result.reply && typeof openCanvasWithContent === "function") {
       openCanvasWithContent(result.reply);
@@ -5172,6 +5190,74 @@ let _supabaseClient = null;
 let _supabaseUser = null;
 let _realtimeChannel = null;
 let _realtimeUserId = null;
+const _deviceSessionId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let _liveMirrorBubble = null;
+let _liveMirrorChatId = null;
+let _lastBroadcastAt = 0;
+
+function _broadcastLiveChat(payload) {
+  if (!_realtimeChannel || !_supabaseUser) return;
+  try {
+    _realtimeChannel.send({
+      type: "broadcast",
+      event: "chat_live",
+      payload: { ...payload, from: _deviceSessionId }
+    });
+  } catch {}
+}
+
+function _handleLiveBroadcast(evt) {
+  try {
+    const p = evt?.payload;
+    if (!p || p.from === _deviceSessionId || !p.chatId) return;
+    const chatId = String(p.chatId);
+    const activeId = String(appState.activeChatId || "");
+    const onEmptyScreen = !activeId && (!appState.conversationHistory || appState.conversationHistory.length === 0);
+    // اعرض البث المباشر إذا كنت على نفس المحادثة أو على شاشة البداية الفارغة
+    if (activeId !== chatId && !onEmptyScreen) return;
+
+    if (p.phase === "user") {
+      if (onEmptyScreen || activeId !== chatId) {
+        setActiveChatId(chatId);
+        if (!Array.isArray(appState.conversationHistory)) appState.conversationHistory = [];
+      }
+      createMessageBubble("user", String(p.userText || ""), "");
+      const { bubble } = createMessageBubble("bot", "جاري التفكير...", "بث مباشر");
+      _liveMirrorBubble = bubble;
+      _liveMirrorChatId = chatId;
+      el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+      return;
+    }
+
+    if (p.phase === "stream" && _liveMirrorChatId === chatId) {
+      if (!_liveMirrorBubble || !_liveMirrorBubble.isConnected) {
+        const { bubble } = createMessageBubble("bot", "", "بث مباشر");
+        _liveMirrorBubble = bubble;
+      }
+      const txt = String(p.text || "");
+      _liveMirrorBubble.innerHTML = formatBotMarkdown(txt) + '<span class="inline-block w-1.5 h-4 spectrum-gradient rounded-full align-middle animate-pulse mr-1"></span>';
+      el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+      return;
+    }
+
+    if (p.phase === "done") {
+      const full = String(p.text || "");
+      if (_liveMirrorBubble && _liveMirrorBubble.isConnected && _liveMirrorChatId === chatId) {
+        _liveMirrorBubble.dataset.fullMarkdown = full;
+        _liveMirrorBubble.innerHTML = formatBotMarkdown(full);
+        if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(_liveMirrorBubble);
+        el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+      }
+      _liveMirrorBubble = null;
+      _liveMirrorChatId = null;
+      if (Array.isArray(p.history) && p.history.length) {
+        appState.conversationHistory = p.history;
+      }
+      setActiveChatId(chatId);
+      renderSavedChats(el.chatSearchInput?.value || "");
+    }
+  } catch {}
+}
 
 function _stopRealtimeSync() {
   if (_realtimeChannel && _supabaseClient) {
@@ -5222,7 +5308,7 @@ function _applyRealtimeSavedChat(payload) {
     renderSavedChats(el.chatSearchInput?.value || "");
 
     // إذا كانت نفس المحادثة مفتوحة الآن على الشاشة، حدّثها فوراً بدون تحديث الصفحة
-    if (String(appState.activeChatId || "") === id && !el.btnSend?.disabled) {
+    if (String(appState.activeChatId || "") === id && !el.btnSend?.disabled && !_liveMirrorBubble) {
       const screenLen = Array.isArray(appState.conversationHistory) ? appState.conversationHistory.length : 0;
       if (remoteMsgs.length > screenLen) {
         openSavedChat(updatedObj);
@@ -5238,7 +5324,8 @@ function _startRealtimeSync(sb, user) {
   try {
     _realtimeUserId = user.id;
     _realtimeChannel = sb
-      .channel(`ai-teacher-live-${user.id}`)
+      .channel(`ai-teacher-live-${user.id}`, { config: { broadcast: { self: false } } })
+      .on("broadcast", { event: "chat_live" }, (evt) => _handleLiveBroadcast(evt))
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "saved_chats", filter: `user_id=eq.${user.id}` },
