@@ -5170,6 +5170,88 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_2I9S6JSk1QoOlL6O5-RMHw_9NRFG9cv
 
 let _supabaseClient = null;
 let _supabaseUser = null;
+let _realtimeChannel = null;
+let _realtimeUserId = null;
+
+function _stopRealtimeSync() {
+  if (_realtimeChannel && _supabaseClient) {
+    try { _supabaseClient.removeChannel(_realtimeChannel); } catch {}
+  }
+  _realtimeChannel = null;
+  _realtimeUserId = null;
+}
+
+function _applyRealtimeSavedChat(payload) {
+  try {
+    const evt = String(payload?.eventType || "").toUpperCase();
+    if (evt === "DELETE") {
+      const delId = String(payload?.old?.id || "");
+      if (!delId) return;
+      const next = loadSavedChats().filter(c => String(c.id) !== delId);
+      persistSavedChats(next);
+      renderSavedChats(el.chatSearchInput?.value || "");
+      return;
+    }
+    const r = payload?.new;
+    if (!r || !r.id) return;
+    const id = String(r.id);
+    const remoteTs = r.updated_at ? (Date.parse(r.updated_at) || Date.now()) : Date.now();
+    const remoteMsgs = Array.isArray(r.messages) ? r.messages : [];
+    const list = loadSavedChats();
+    const idx = list.findIndex(c => String(c.id) === id);
+    const cur = idx !== -1 ? list[idx] : null;
+    const curLen = Array.isArray(cur?.history) ? cur.history.length : 0;
+    const curTs = Number(cur?.updatedAtMs) || 0;
+
+    if (cur && remoteMsgs.length < curLen) return;
+    if (cur && remoteMsgs.length === curLen && remoteTs <= curTs) return;
+
+    const updatedObj = {
+      ...(cur || {}),
+      id,
+      title: (cur && cur.title) || r.title || "محادثة محفوظة",
+      createdAt: (cur && cur.createdAt) || new Date(remoteTs).toLocaleString("ar-EG"),
+      updatedAt: new Date(remoteTs).toLocaleString("ar-EG"),
+      updatedAtMs: Math.max(remoteTs, curTs),
+      history: remoteMsgs
+    };
+
+    const next = list.filter(c => String(c.id) !== id);
+    next.unshift(updatedObj);
+    persistSavedChats(next.slice(0, 30));
+    renderSavedChats(el.chatSearchInput?.value || "");
+
+    // إذا كانت نفس المحادثة مفتوحة الآن على الشاشة، حدّثها فوراً بدون تحديث الصفحة
+    if (String(appState.activeChatId || "") === id && !el.btnSend?.disabled) {
+      const screenLen = Array.isArray(appState.conversationHistory) ? appState.conversationHistory.length : 0;
+      if (remoteMsgs.length > screenLen) {
+        openSavedChat(updatedObj);
+      }
+    }
+  } catch {}
+}
+
+function _startRealtimeSync(sb, user) {
+  if (!sb || !user || !user.id) { _stopRealtimeSync(); return; }
+  if (_realtimeChannel && _realtimeUserId === user.id) return;
+  _stopRealtimeSync();
+  try {
+    _realtimeUserId = user.id;
+    _realtimeChannel = sb
+      .channel(`ai-teacher-live-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "saved_chats", filter: `user_id=eq.${user.id}` },
+        (payload) => _applyRealtimeSavedChat(payload)
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "user_data", filter: `user_id=eq.${user.id}` },
+        () => { _syncUserData(false).catch(() => {}); }
+      )
+      .subscribe();
+  } catch {}
+}
 
 function _cloudEl(id) { return document.getElementById(id); }
 
@@ -5197,7 +5279,9 @@ function _renderCloudAuthState(user) {
     inBox.classList.remove("hidden");
     if (emailEl) emailEl.textContent = user.email || "حساب متصل";
     try { _applyGoogleProfile(user); } catch {}
+    _getSupabaseClient().then(sb => _startRealtimeSync(sb, user)).catch(() => {});
   } else {
+    _stopRealtimeSync();
     badge.textContent = "غير متصلة";
     badge.className = "text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-400";
     inBox.classList.add("hidden");
@@ -5335,6 +5419,13 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
       .slice(0, 30);
     persistSavedChats(mergedList);
     renderSavedChats(el.chatSearchInput?.value || "");
+    if (appState.activeChatId && !el.btnSend?.disabled) {
+      const activeUpdated = mergedList.find(c => String(c.id) === String(appState.activeChatId));
+      const curScreenLen = Array.isArray(appState.conversationHistory) ? appState.conversationHistory.length : 0;
+      if (activeUpdated && Array.isArray(activeUpdated.history) && activeUpdated.history.length > curScreenLen) {
+        openSavedChat(activeUpdated);
+      }
+    }
 
     // رفع المحادثات الجديدة أو التي تحتوي على رسائل أحدث محلياً
     for (const c of mergedList) {

@@ -36,3 +36,27 @@ create policy "data_select_own" on public.user_data for select using (auth.uid()
 create policy "data_insert_own" on public.user_data for insert with check (auth.uid() = user_id);
 create policy "data_update_own" on public.user_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "data_delete_own" on public.user_data for delete using (auth.uid() = user_id);
+
+-- 3) صلاحيات الجداول للدور المسجّل (مع بقاء حماية RLS فعّالة)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.saved_chats to authenticated;
+grant select, insert, update, delete on table public.user_data to authenticated;
+
+-- 4) تفعيل المزامنة اللحظية (Realtime) بين الأجهزة
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'saved_chats'
+  ) then
+    alter publication supabase_realtime add table public.saved_chats;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'user_data'
+  ) then
+    alter publication supabase_realtime add table public.user_data;
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';
