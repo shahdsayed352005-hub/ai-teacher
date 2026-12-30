@@ -1,25 +1,20 @@
 # AI Teacher — معلّمك الذكي التفاعلي
 
-## ١. التشغيل السريع (على جهازك مباشرة)
-افتح مجلد `ai_chatbot_project` في VS Code ثم شغّل في التيرمينال:
-```bash
-python -m http.server 5500
-```
-وافتح المتصفح على `http://localhost:5500`.
+**AI Teacher Interactive** is a free, Arabic-first (12-language RTL/LTR) AI learning assistant, coding tutor, and study companion available on the web and the **Microsoft Store**.
 
-## ٢. التشغيل مع الخادم الوسيط الآمن (لإخفاء مفتاح API عند النشر)
-1. ادخل إلى مجلد الخادم وثبّت الحزمة:
-   ```bash
-   cd backend
-   npm install
-   ```
-2. أنشئ ملف `.env` (أو مرّر المفتاح في التيرمينال) ثم شغّل الخادم:
-   ```bash
-   GEMINI_API_KEY=مفتاحك_هنا node server.js
-   ```
-3. افتح المتصفح على `http://localhost:3000` وفعّل خيار **«استخدام الخادم الوسيط الآمن»** من الإعدادات.
+- **Web App (Live):** https://ai-teacher-backend-kappa.vercel.app/
+- **Microsoft Store:** https://apps.microsoft.com/detail/9PPC73322008
+- **Privacy Policy:** https://ai-teacher-backend-kappa.vercel.app/privacy.html
 
-## المزامنة بين الأجهزة (Supabase + حساب Google)
-1. شغّل `supabase_setup.sql` في Supabase ← SQL Editor.
-2. فعّل Google في Authentication ← Providers، وأضف رابط موقعك في Authentication ← URL Configuration (Site URL وRedirect URLs).
-3. أعد نشر المشروع على Vercel.
+## المميزات الرئيسية (Features)
+
+- **محادثة ذكية متعددة اللغات:** شرح مفصّل بـ 12 لغة عالمية مع دعم RTL/LTR والمظهر الداكن/الفاتح.
+- **تصدير ودمج PDF:** قراءة عدة ملفات PDF معاً ودمجها محلياً (`pdf-lib`)، وتصدير الرد أو المحادثة كاملة كملف PDF عربي منسّق.
+- **مختبر برمجي معزول (Code Lab):** تشغيل أكواد Python حقيقية داخل المتصفح (`Pyodide`) مع معاينة مباشرة (`Canvas`).
+- **أدوات مذاكرة تفاعلية:** امتحانات (`Quiz`) بالتصحيح الفوري، بطاقات حفظ (`Flashcards`)، دفاتر ملاحظات، وعداد إنجاز يومي (`Streak`).
+- **صور واقعية وصوت طبيعي:** توليد صور طبيعية وواقعية مجانية مع زر إعادة المحاولة، ومكالمات صوتية وفيديو، وقراءة نصية طبيعية.
+- **مزامنة وبث مباشر بين الأجهزة:** حساب اختياري بإيميل وكلمة مرور مع **Supabase Realtime Broadcast** وحفظ تلقائي من أول رسالة وحماية `RLS`.
+- **إدارة المحادثات:** بحث، تثبيت (`Pin`)، إعادة تسمية، وحذف المحادثات المحفوظة.
+
+## Keywords
+AI Teacher, AI Teacher Interactive, معلم ذكي, معلّمك الذكي التفاعلي, تعلم البرمجة بالعربي, تلخيص PDF, اختبارات تفاعلية, Microsoft Store PWA.

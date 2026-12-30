@@ -534,7 +534,7 @@ function hydrateInteractiveWidgets(container) {
 }
 
 function appendGeneratedImageCard(bubble, promptEn) {
-  const cleanPrompt = String(promptEn || "").trim().slice(0, 360);
+  const cleanPrompt = String(promptEn || "").trim().slice(0, 500);
   if (!cleanPrompt) return;
   const buildUrl = (seed) =>
     `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=1024&height=683&model=flux&nologo=true&enhance=true&seed=${seed}`;
@@ -1918,7 +1918,12 @@ function renderSavedChats(filterText = "") {
   const all = loadSavedChats();
   el.savedCountBadge.textContent = all.length;
   const q = filterText.trim().toLowerCase();
-  const filtered = q ? all.filter(c => c.title.toLowerCase().includes(q)) : all;
+  const sortedAll = all.slice().sort((a, b) => {
+    const pDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pDiff !== 0) return pDiff;
+    return (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0);
+  });
+  const filtered = q ? sortedAll.filter(c => String(c.title || "").toLowerCase().includes(q)) : sortedAll;
 
   if (filtered.length === 0) {
     el.savedChatsList.innerHTML = '<div class="px-3 py-6 text-center text-xs text-zinc-500">لا توجد محادثات محفوظة بعد</div>';
@@ -1927,23 +1932,63 @@ function renderSavedChats(filterText = "") {
 
   el.savedChatsList.innerHTML = filtered.map(item => {
     const isActive = item.id === appState.activeChatId;
+    const isPinned = Boolean(item.pinned);
     return `
-      <div class="group flex items-center justify-between gap-2 px-3 py-2.5 rounded-full cursor-pointer transition-colors ${isActive ? "bg-zinc-900 text-white" : "text-zinc-300 hover:bg-zinc-900/70"}" data-load-id="${item.id}">
-        <span class="truncate text-sm font-medium">${escapeHtml(item.title)}</span>
-        <button type="button" data-delete-id="${item.id}" title="حذف" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 hover:text-rose-400 shrink-0 transition-opacity">
-          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-        </button>
+      <div class="group flex items-center justify-between gap-1.5 px-3 py-2 rounded-full cursor-pointer transition-colors ${isActive ? "bg-zinc-900 text-white" : "text-zinc-300 hover:bg-zinc-900/70"}" data-load-id="${item.id}">
+        <span class="truncate text-sm font-medium flex-1 min-w-0">${isPinned ? "📌 " : ""}${escapeHtml(item.title)}</span>
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button type="button" data-pin-id="${item.id}" title="${isPinned ? "إلغاء التثبيت" : "تثبيت"}" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 ${isPinned ? "text-amber-400 opacity-100" : "hover:text-amber-300"} transition-opacity">
+            <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+          </button>
+          <button type="button" data-rename-id="${item.id}" title="إعادة تسمية" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 hover:text-sky-400 transition-opacity">
+            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          </button>
+          <button type="button" data-delete-id="${item.id}" title="حذف" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 hover:text-rose-400 transition-opacity">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
       </div>
     `;
   }).join("");
 
   el.savedChatsList.querySelectorAll("[data-load-id]").forEach(row => {
     row.addEventListener("click", (e) => {
-      if (e.target.closest("[data-delete-id]")) return;
+      if (e.target.closest("[data-delete-id],[data-pin-id],[data-rename-id]")) return;
       const target = loadSavedChats().find(c => c.id === row.dataset.loadId);
       if (!target) return;
       openSavedChat(target);
       closeDrawer();
+    });
+  });
+
+  el.savedChatsList.querySelectorAll("[data-pin-id]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pinId = btn.dataset.pinId;
+      const list = loadSavedChats();
+      const idx = list.findIndex(c => c.id === pinId);
+      if (idx === -1) return;
+      list[idx] = { ...list[idx], pinned: !list[idx].pinned };
+      persistSavedChats(list);
+      renderSavedChats(el.chatSearchInput?.value || "");
+    });
+  });
+
+  el.savedChatsList.querySelectorAll("[data-rename-id]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const renId = btn.dataset.renameId;
+      const list = loadSavedChats();
+      const idx = list.findIndex(c => c.id === renId);
+      if (idx === -1) return;
+      const nextTitle = (prompt("اكتب الاسم الجديد للمحادثة:", list[idx].title || "") || "").trim().slice(0, 60);
+      if (!nextTitle) return;
+      list[idx] = { ...list[idx], title: nextTitle, updatedAtMs: Date.now() };
+      persistSavedChats(list);
+      renderSavedChats(el.chatSearchInput?.value || "");
+      if (typeof window.__aiTeacherSyncOneChat === "function") {
+        window.__aiTeacherSyncOneChat(list[idx]);
+      }
     });
   });
 
@@ -2393,6 +2438,7 @@ async function handleSendMessage(text) {
   if (!appState.activeChatId) setActiveChatId(Date.now().toString());
   createMessageBubble("user", _liveText, "", attached?.dataUrl || null);
   _broadcastLiveChat({ chatId: String(appState.activeChatId), phase: "user", userText: _liveText });
+  try { bumpStudyStreak(); } catch {}
 
   if (appState.mode === "rules" && !attached) {
     const result = getRuleBasedReply(message);
@@ -5718,7 +5764,7 @@ const _SYNC_LISTS = {
 };
 const _SYNC_VALUES = [
   "ai_teacher_speech_rate_v1", "ai_teacher_tts_voice_v1", "ai_teacher_theme_v1",
-  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1"
+  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1", "ai_teacher_streak_v1"
 ];
 const _SYNC_ALL = Object.keys(_SYNC_LISTS).concat(_SYNC_VALUES);
 
@@ -5907,3 +5953,75 @@ document.addEventListener("visibilitychange", () => {
       .catch(() => {});
   } catch {}
 })();
+
+
+// =========================================================================
+// عداد الإنجاز اليومي (Streak) + تصدير المحادثة كاملة كـ PDF
+// =========================================================================
+const STREAK_KEY = "ai_teacher_streak_v1";
+
+function _todayIsoDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getStudyStreak() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STREAK_KEY) || "{}");
+    return { count: Math.max(0, Number(raw.count) || 0), lastDate: String(raw.lastDate || "") };
+  } catch {
+    return { count: 0, lastDate: "" };
+  }
+}
+
+function bumpStudyStreak() {
+  const today = _todayIsoDate();
+  const cur = getStudyStreak();
+  if (cur.lastDate === today) { renderStudyStreakBadge(); return; }
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
+  const nextCount = cur.lastDate === yesterday ? cur.count + 1 : 1;
+  try { localStorage.setItem(STREAK_KEY, JSON.stringify({ count: nextCount, lastDate: today })); } catch {}
+  renderStudyStreakBadge();
+}
+
+function renderStudyStreakBadge() {
+  const badge = document.getElementById("studyStreakBadge");
+  if (!badge) return;
+  const { count } = getStudyStreak();
+  if (count > 0) {
+    badge.textContent = `🔥 ${count} يوم`;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+function exportFullConversationAsPdf() {
+  const history = Array.isArray(appState.conversationHistory) ? appState.conversationHistory : [];
+  if (!history.length) {
+    alert("لا توجد محادثة حالية لتصديرها كـ PDF.");
+    return;
+  }
+  const active = appState.activeChatId ? loadSavedChats().find(c => c.id === appState.activeChatId) : null;
+  const title = (active?.title || "محادثة AI Teacher").trim();
+  const mdParts = [`# ${title}`];
+  for (const turn of history) {
+    const txt = (getTurnText(turn) || "").trim();
+    if (!txt) continue;
+    mdParts.push(turn.role === "user" ? `## أنت\n\n${txt}` : `## AI Teacher\n\n${txt}`);
+  }
+  const temp = document.createElement("div");
+  temp.innerHTML = formatBotMarkdown(mdParts.join("\n\n---\n\n"));
+  if (typeof exportBubbleAsPdf === "function") {
+    exportBubbleAsPdf(temp, title);
+  }
+}
+
+document.getElementById("btnExportFullChatPdf")?.addEventListener("click", () => {
+  if (typeof closeDrawer === "function") closeDrawer();
+  exportFullConversationAsPdf();
+});
+
+renderStudyStreakBadge();
