@@ -2465,7 +2465,7 @@ async function handleSendMessage(text) {
     const wantsDiagram = isDiagramRequest(message);
     const wantsQuiz = isQuizRequest(message);
     const wantsFlashcards = isFlashcardsRequest(message);
-    const wantsImageGen = isImageGenRequest(message);
+    const wantsImageGen = isImageGenRequest(message) || activeToolMode === "image_gen";
     effectivePrompt += "\n\n[أسلوب الشرح الشامل والمفصّل]: سواء كان الرد في الشات العادي أو في PDF، قدّم دائماً إجابة شاملة ومتكاملة بدون اختصار مخلّ أو تخطي مواضيع أساسية. إذا طلب المستخدم لغة برمجة كاملة أو منهجاً كاملاً، فغطِّ جميع المحاور الأساسية والمتقدمة بالتفصيل المنظم في وحدات/أقسام واضحة تشمل: (1) الشرح النظري العميق ولماذا الفكرة مهمة، (2) جداول مقارنة بصيغة Markdown عند الحاجة، (3) أمثلة كود كاملة وواضحة بتعليقات إنجليزية قصيرة يتبعها فوراً `> شرح الكود: ...` بالعربي خطوة بخطوة، (4) مربع `> مثال من الحياة الواقعية: ...`، (5) `> تدريب سريع: ...` مع الحل المختصر.";
     if (wantsPdf || wantsDiagram) {
       effectivePrompt += "\n\n[قالب ملف PDF الاحترافي]: المستخدم يطلب ملف PDF. التطبيق يصدّر ردك مباشرة ككتاب PDF منسّق مع ترقيم صفحات، لذلك لا تقل أبداً إنك لا تستطيع إنشاء PDF، ولا تكتب أي مقدمات أو خاتمات دردشة (مثل أهلاً بك يا بطل أو هل تحتاج شيئاً آخر). ابدأ مباشرةً بعنوان نظيف بدون إيموجي بصيغة `# العنوان`، ثم أقسام `## 1. ...` تتضمن: شرحاً نظرياً عميقاً، جدول مقارنة بصيغة Markdown (`| العمود | العمود |`) عند الحاجة، أمثلة كود واضحة يتبعها مباشرةً `> شرح الكود: ...`، ومربع `> مثال من الحياة الواقعية: ...`، واختم بـ `> تدريب سريع: ...` مع الحل المختصر أو `> خاتمة: ...`.";
@@ -2501,12 +2501,24 @@ async function handleSendMessage(text) {
       finalMessage, effectivePrompt, el.apiKeyInput.value,
       el.useProxyToggle.checked, attached
     );
-    bubble.dataset.fullMarkdown = result.reply || "";
+    let displayReply = result.reply || "";
+    let extractedImagePrompt = "";
+    if (wantsImageGen && displayReply) {
+      const m = displayReply.match(/\*{0,2}`?IMAGE_PROMPT`?\*{0,2}\s*[:：]\s*([^\n]+)/i);
+      if (m) {
+        extractedImagePrompt = m[1].replace(/^[`"'*]+|[`"'*]+$/g, "").trim();
+        displayReply = displayReply
+          .replace(/^\s*\*{0,2}`?IMAGE_PROMPT`?\*{0,2}\s*[:：]\s*[^\n]*\n?/gim, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+      }
+    }
+    bubble.dataset.fullMarkdown = displayReply;
 
-    await streamTextIntoElement(bubble, result.reply);
+    await streamTextIntoElement(bubble, displayReply);
     bubble.dataset.streaming = "0";
     if (wantsImageGen && result.reply) {
-      const m = result.reply.match(/\*?IMAGE_PROMPT\*?\s*[:：]\s*([^\n]+)/i);
+      const m = extractedImagePrompt ? [null, extractedImagePrompt] : result.reply.match(/\*{0,2}`?IMAGE_PROMPT`?\*{0,2}\s*[:：]\s*([^\n]+)/i);
       const wantsStylized = /كرتون|أنمي|انمي|رسم يدوي|كارتون|cartoon|anime|illustration|sketch/i.test(message);
       let engPrompt = m ? m[1].replace(/^[`"'*]+|[`"'*]+$/g, "").trim() : "";
       if (!engPrompt) {
@@ -2794,12 +2806,14 @@ if (ratingEl.modal) {
 // =========================================================================
 const NOTEBOOKS_STORAGE_KEY = "ai_teacher_notebooks_v1";
 const TOOL_MODE_LABELS = {
+  image_gen: "إنشاء الصور",
   music: "إنشاء الموسيقى",
   canvas: "Canvas",
   deep_research: "Deep Research",
   guided_learning: "التعلّم الموجّه"
 };
 const TOOL_MODE_PROMPTS = {
+  image_gen: "أنت في وضع إنشاء الصور المجاني: مهما كان وصف المستخدم قصيراً، اكتب وصفاً عربياً جميلاً ومختصراً في سطر واحد، ثم أضف في آخر سطر: IMAGE_PROMPT: متبوعاً بوصف إنجليزي دقيق وواقعي للصورة المطلوبة (تصوير فوتوغرافي طبيعي واقعي ما لم يطلب المستخدم كرتون أو أنمي).",
   music: "أنت في وضع إنشاء الموسيقى: ساعد المستخدم في كتابة كلمات أغنية مميزة مع تحديد الأسلوب الموسيقي والإيقاع وتتابع الكوردات ووصف تفصيلي للحن والتوزيع الموسيقي. وضّح بلطف عند الحاجة أنك تقدّم النص والتأليف الموسيقي وليس ملف صوتي MP3.",
   canvas: "أنت في وضع Canvas: قدّم الناتج جاهزًا للعرض في لوحة مستقلة (كود HTML/CSS/JS كامل في كتلة كود واحدة عند طلب تصميم أو برنامج، أو مقال منسق، أو شرائح عرض واضحة ومنظمة بعناوين).",
   deep_research: "أنت في وضع Deep Research: أعد تقريرًا بحثيًا عميقًا ومفصلًا ومنظمًا بعناوين واضحة: ملخص تنفيذي، المحاور الرئيسية بالتفصيل، مقارنات أو أمثلة عملية، وخلاصة وتوصيات.",
@@ -3317,6 +3331,10 @@ renderLearnedNotes();
 
 // ===== أسئلة مقترحة متجددة في واجهة البداية عند كل فتح =====
 const WELCOME_PROMPT_POOL = [
+  "ارسم لي صورة واقعية لدورة الماء في الطبيعة",
+  "ولّد لي صورة فوتوغرافية لقلعة أثرية وقت الغروب",
+  "ارسم لي صورة تعليمية واقعية للخلية النباتية",
+  "اعمل لي ملخص PDF بسيط عن حالات المادة الثلاث",
   "اعمل لي امتحان تفاعلي عن قواعد اللغة الإنجليزية",
   "اعمل لي بطاقات حفظ لتعريفات الفيزياء الأساسية",
   "ارسم لي صورة تعليمية للنظام الشمسي في الفضاء",
@@ -3344,6 +3362,9 @@ const WELCOME_PROMPT_POOL = [
 
 const WELCOME_PROMPT_POOLS_BY_LANG = {
   en: [
+    "Generate a realistic photo of the water cycle in nature",
+    "Generate a photorealistic coastal castle at sunset",
+    "Create a clean PDF summary of the three states of matter",
     "Make an interactive quiz about English grammar",
     "Create flashcards for basic physics definitions",
     "Generate an educational illustration of the solar system",

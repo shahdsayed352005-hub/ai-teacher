@@ -168,21 +168,21 @@
             <p id="welcomeHeroSubtitle" class="text-xs sm:text-sm text-zinc-400 mt-1">اسألني أي شيء، أرفق صورة لتحليلها أو تعديلها، أو ابدأ مكالمة صوتية مباشرة</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-right">
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-violet-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="image-plus" class="w-4 h-4 text-violet-400 shrink-0"></i>
+              <span>ارسم لي صورة واقعية لدورة الماء في الطبيعة</span>
+            </button>
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-rose-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="file-text" class="w-4 h-4 text-rose-400 shrink-0"></i>
+              <span>اعمل لي ملخص PDF بسيط عن حالات المادة الثلاث</span>
+            </button>
+            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-amber-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-400 shrink-0"></i>
+              <span>اعمل لي امتحان تفاعلي عن قواعد اللغة الإنجليزية</span>
+            </button>
             <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
               <i data-lucide="code-2" class="w-4 h-4 text-indigo-400 shrink-0"></i>
-              <span>اكتب لي مثال كود بايثون بسيط</span>
-            </button>
-            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
-              <i data-lucide="book-open" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-              <span>ما مواعيد العمل والأسعار؟</span>
-            </button>
-            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
-              <i data-lucide="lightbulb" class="w-4 h-4 text-amber-400 shrink-0"></i>
-              <span>اشرح لي الذكاء الاصطناعي ببساطة</span>
-            </button>
-            <button type="button" class="quick-prompt p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 hover:border-indigo-500/70 hover:bg-zinc-800/80 transition-all text-xs text-zinc-200 font-semibold flex items-center gap-2.5">
-              <i data-lucide="history" class="w-4 h-4 text-violet-400 shrink-0"></i>
-              <span>اشرح لي ما قلته سابقًا باختصار</span>
+              <span>اكتب لي مثال كود بايثون بسيط ومشروح</span>
             </button>
           </div>
         </div>
@@ -1144,6 +1144,13 @@
     </div>
 
     <div class="border-t border-zinc-900 pt-2 space-y-1">
+      <button type="button" data-tool-mode="image_gen" class="tool-mode-btn w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
+        <i data-lucide="image-plus" class="w-5 h-5 text-violet-400 shrink-0"></i>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">إنشاء الصور</p>
+          <p class="text-xs text-zinc-400">توليد صور واقعية أو تعليمية عالية الجودة مجاناً</p>
+        </div>
+      </button>
       <button type="button" data-tool-mode="music" class="tool-mode-btn w-full flex items-center gap-3.5 p-3 rounded-2xl hover:bg-zinc-900 transition-colors text-right">
         <i data-lucide="music" class="w-5 h-5 text-zinc-300 shrink-0"></i>
         <div class="min-w-0 flex-1">
