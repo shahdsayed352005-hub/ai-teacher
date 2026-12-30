@@ -528,35 +528,56 @@ function hydrateInteractiveWidgets(container) {
 }
 
 function appendGeneratedImageCard(bubble, promptEn) {
-  const cleanPrompt = String(promptEn || "").trim().slice(0, 320);
+  const cleanPrompt = String(promptEn || "").trim().slice(0, 360);
   if (!cleanPrompt) return;
-  const seed = Math.floor(Math.random() * 999999);
-  const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=768&height=512&nologo=true&seed=${seed}`;
+  const buildUrl = (seed) =>
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=1024&height=683&model=flux&nologo=true&enhance=true&seed=${seed}`;
+  let currentUrl = buildUrl(Math.floor(Math.random() * 999999));
 
   const wrap = document.createElement("div");
   wrap.className = "mt-3 p-2.5 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-2";
   const status = document.createElement("div");
   status.className = "text-xs text-indigo-300 text-center py-4";
-  status.textContent = "جاري توليد الصورة التعليمية مجاناً... ⏳";
+  status.textContent = "جاري توليد صورة واقعية مجاناً... ⏳";
 
   const img = document.createElement("img");
-  img.alt = "صورة تعليمية مولّدة";
+  img.alt = "صورة واقعية مولّدة";
   img.className = "hidden w-full rounded-xl border border-zinc-800 object-cover";
   img.loading = "eager";
 
   const actions = document.createElement("div");
-  actions.className = "hidden flex items-center justify-between gap-2 pt-1";
+  actions.className = "hidden flex flex-wrap items-center justify-between gap-2 pt-1";
+  const btnGroup = document.createElement("div");
+  btnGroup.className = "flex items-center gap-1.5";
   const dlLink = document.createElement("a");
-  dlLink.href = imgUrl;
+  dlLink.href = currentUrl;
   dlLink.target = "_blank";
   dlLink.rel = "noopener noreferrer";
   dlLink.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold";
   dlLink.textContent = "فتح / حفظ الصورة";
+  const retryBtn = document.createElement("button");
+  retryBtn.type = "button";
+  retryBtn.className = "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold border border-zinc-700";
+  retryBtn.textContent = "إعادة المحاولة";
+  btnGroup.appendChild(dlLink);
+  btnGroup.appendChild(retryBtn);
+
   const note = document.createElement("span");
   note.className = "text-[10.5px] text-zinc-400";
-  note.textContent = "خدمة توليد مجانية (Pollinations)";
-  actions.appendChild(dlLink);
+  note.textContent = "لو ظهرت رسالة أن الخدمة مشغولة، اضغط إعادة المحاولة";
+  actions.appendChild(btnGroup);
   actions.appendChild(note);
+
+  const loadNewSeed = () => {
+    currentUrl = buildUrl(Math.floor(Math.random() * 999999));
+    dlLink.href = currentUrl;
+    status.textContent = "جاري إعادة توليد الصورة... ⏳";
+    status.className = "text-xs text-indigo-300 text-center py-3";
+    status.classList.remove("hidden");
+    img.classList.add("hidden");
+    img.src = currentUrl;
+  };
+  retryBtn.addEventListener("click", loadNewSeed);
 
   img.onload = () => {
     status.classList.add("hidden");
@@ -564,15 +585,16 @@ function appendGeneratedImageCard(bubble, promptEn) {
     actions.classList.remove("hidden");
   };
   img.onerror = () => {
-    status.textContent = "الخدمة المجانية لتوليد الصور مزدحمة الآن — جرّب مرة أخرى بعد لحظات.";
+    status.textContent = "الخدمة المجانية لتوليد الصور مزدحمة الآن — اضغط إعادة المحاولة بعد لحظات.";
     status.className = "text-xs text-amber-300 text-center py-3";
+    actions.classList.remove("hidden");
   };
 
   wrap.appendChild(status);
   wrap.appendChild(img);
   wrap.appendChild(actions);
   bubble.appendChild(wrap);
-  img.src = imgUrl;
+  img.src = currentUrl;
 }
 
 function formatBotMarkdown(text) {
@@ -2399,7 +2421,7 @@ async function handleSendMessage(text) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب بطاقات حفظ ومراجعة. التطبيق يعرض كتلة ```flashcards ... ``` كبطاقات تفاعلية تنقلب بالضغط! ضع داخل ردك كتلة ```flashcards تحتوي JSON صالحاً تماماً بهذا الشكل (5 أو 6 بطاقات): {\"title\": \"عنوان المجموعة\", \"cards\": [{\"front\": \"السؤال أو المصطلح\", \"back\": \"الإجابة أو التعريف المختصر\"}]}.";
     }
     if (wantsImageGen) {
-      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة تعليمية جديدة مجاناً. لا تقل إنك لا تستطيع رسم الصور! اكتب وصفاً عربياً لطيفاً في سطر واحد، ثم أضف في نهاية ردك مباشرةً سطراً بهذا التنسيق الدقيق: IMAGE_PROMPT: <short vivid English visual description, clean educational illustration, no text, high detail>.";
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة جديدة مجاناً. لا تقل إنك لا تستطيع توليد الصور! اكتب وصفاً عربياً قصيراً في سطر واحد، ثم أضف في نهاية ردك حتماً سطراً منفصلاً بهذا التنسيق الدقيق (بالإنجليزية فقط وبدون علامات تنصيص أو نجمات): IMAGE_PROMPT: <detailed realistic English description of the exact requested subject, natural candid photography, real daylight, authentic textures, lifelike lighting, shot on DSLR 50mm lens, sharp focus, no text, no watermark>. (لا تغيّر إلى كرتون أو رسم إلا إذا طلب المستخدم ذلك صراحةً.)";
     }
     let finalMessage = message;
     if (pendingTextAttachments.length > 0) {
@@ -2425,8 +2447,19 @@ async function handleSendMessage(text) {
     await streamTextIntoElement(bubble, result.reply);
     bubble.dataset.streaming = "0";
     if (wantsImageGen && result.reply) {
-      const m = result.reply.match(/IMAGE_PROMPT:\s*([^\n]+)/i);
-      const engPrompt = m ? m[1].trim() : "clean colorful educational illustration, no text";
+      const m = result.reply.match(/\*?IMAGE_PROMPT\*?\s*[:：]\s*([^\n]+)/i);
+      const wantsStylized = /كرتون|أنمي|انمي|رسم يدوي|كارتون|cartoon|anime|illustration|sketch/i.test(message);
+      let engPrompt = m ? m[1].replace(/^[`"'*]+|[`"'*]+$/g, "").trim() : "";
+      if (!engPrompt) {
+        const cleanedTopic = String(message || "")
+          .replace(/(?:ارسم|اعملي|اعمل|اعمل لي|ولّد|ولد|صمّم|صمم|انشئ|أنشئ|هات|عاوز|عايز|عايزة)\s*(?:لي)?\s*(?:صورة|صوره|رسمة|رسمه|توضيحية|تعليمية|بسيطة|واقعية|حقيقية|طبيعية|لـ|عن|من)?/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim() || "natural educational scene";
+        engPrompt = cleanedTopic;
+      }
+      if (!wantsStylized && !/photorealistic|realistic photo|dslr|photograph/i.test(engPrompt)) {
+        engPrompt += ", photorealistic natural photography, real daylight, authentic textures, shot on DSLR 50mm lens, sharp focus, no text, no watermark";
+      }
       appendGeneratedImageCard(bubble, engPrompt);
     }
     avatar.classList.remove("spectrum-gradient");
