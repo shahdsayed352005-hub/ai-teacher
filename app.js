@@ -2480,7 +2480,7 @@ async function handleSendMessage(text) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب بطاقات حفظ ومراجعة. التطبيق يعرض كتلة ```flashcards ... ``` كبطاقات تفاعلية تنقلب بالضغط! ضع داخل ردك كتلة ```flashcards تحتوي JSON صالحاً تماماً بهذا الشكل (5 أو 6 بطاقات): {\"title\": \"عنوان المجموعة\", \"cards\": [{\"front\": \"السؤال أو المصطلح\", \"back\": \"الإجابة أو التعريف المختصر\"}]}.";
     }
     if (wantsImageGen) {
-      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة جديدة مجاناً. لا تقل إنك لا تستطيع توليد الصور! اكتب وصفاً عربياً قصيراً في سطر واحد، ثم أضف في نهاية ردك حتماً سطراً منفصلاً بهذا التنسيق الدقيق (بالإنجليزية فقط وبدون علامات تنصيص أو نجمات): IMAGE_PROMPT: <detailed realistic English description of the exact requested subject, natural candid photography, real daylight, authentic textures, lifelike lighting, shot on DSLR 50mm lens, sharp focus, no text, no watermark>. (لا تغيّر إلى كرتون أو رسم إلا إذا طلب المستخدم ذلك صراحةً.)";
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة جديدة مجاناً. لا تقل إنك لا تستطيع توليد الصور! ابدأ ردك حتماً في أول سطر بهذا التنسيق الدقيق (بالإنجليزية فقط وبدون علامات تنصيص أو نجمات): IMAGE_PROMPT: <detailed realistic English description of the exact requested subject, natural candid photography, real daylight, authentic textures, lifelike lighting, shot on DSLR 50mm lens, sharp focus, no text, no watermark>. ثم اكتب في السطر الثاني جملة عربية قصيرة كاملة تصف الصورة. (لا تغيّر إلى كرتون أو رسم إلا إذا طلب المستخدم ذلك صراحةً.)";
     }
     let finalMessage = message;
     if (pendingTextAttachments.length > 0) {
@@ -2813,7 +2813,7 @@ const TOOL_MODE_LABELS = {
   guided_learning: "التعلّم الموجّه"
 };
 const TOOL_MODE_PROMPTS = {
-  image_gen: "أنت في وضع إنشاء الصور المجاني: مهما كان وصف المستخدم قصيراً، اكتب وصفاً عربياً جميلاً ومختصراً في سطر واحد، ثم أضف في آخر سطر: IMAGE_PROMPT: متبوعاً بوصف إنجليزي دقيق وواقعي للصورة المطلوبة (تصوير فوتوغرافي طبيعي واقعي ما لم يطلب المستخدم كرتون أو أنمي).",
+  image_gen: "أنت في وضع إنشاء الصور المجاني: مهما كان وصف المستخدم قصيراً، ابدأ أول سطر حتماً بـ IMAGE_PROMPT: متبوعاً بوصف إنجليزي دقيق وواقعي للصورة المطلوبة (تصوير فوتوغرافي طبيعي واقعي ما لم يطلب المستخدم كرتون أو أنمي)، ثم اكتب في السطر الثاني جملة عربية قصيرة كاملة.",
   music: "أنت في وضع إنشاء الموسيقى: ساعد المستخدم في كتابة كلمات أغنية مميزة مع تحديد الأسلوب الموسيقي والإيقاع وتتابع الكوردات ووصف تفصيلي للحن والتوزيع الموسيقي. وضّح بلطف عند الحاجة أنك تقدّم النص والتأليف الموسيقي وليس ملف صوتي MP3.",
   canvas: "أنت في وضع Canvas: قدّم الناتج جاهزًا للعرض في لوحة مستقلة (كود HTML/CSS/JS كامل في كتلة كود واحدة عند طلب تصميم أو برنامج، أو مقال منسق، أو شرائح عرض واضحة ومنظمة بعناوين).",
   deep_research: "أنت في وضع Deep Research: أعد تقريرًا بحثيًا عميقًا ومفصلًا ومنظمًا بعناوين واضحة: ملخص تنفيذي، المحاور الرئيسية بالتفصيل، مقارنات أو أمثلة عملية، وخلاصة وتوصيات.",
@@ -3489,11 +3489,32 @@ function randomizeWelcomePrompts() {
 
   try { localStorage.setItem("ai_teacher_last_prompt_v1", pool[0]); } catch {}
 
+  const getQuickPromptIcon = (t) => {
+    const s = String(t || "").toLowerCase();
+    if (/ارسم|ولّد|ولد|صورة|صوره|مخطط|رسم|image|photo|illustration|draw|diagram/.test(s)) return ["image-plus", "text-violet-400"];
+    if (/pdf|ملخص|تلخيص|summary|lesson/.test(s)) return ["file-text", "text-rose-400"];
+    if (/امتحان|اختبار|بطاقات|quiz|flashcard/.test(s)) return ["sparkles", "text-amber-400"];
+    if (/كود|بايثون|برمج|html|css|javascript|python|code|web/.test(s)) return ["code-2", "text-indigo-400"];
+    if (/جدول|مذاكرة|حفظ|مقابلة|تركيز|فرنس|انجليز|إنجليز|ترجم/.test(s)) return ["book-open", "text-emerald-400"];
+    return ["lightbulb", "text-amber-400"];
+  };
+
   buttons.forEach((btn, idx) => {
     const span = btn.querySelector("span");
     const text = pool[idx % pool.length];
     if (span) span.textContent = text;
+    const oldIcon = btn.querySelector("svg, i[data-lucide]");
+    if (oldIcon) {
+      const [iconName, iconColor] = getQuickPromptIcon(text);
+      const newIcon = document.createElement("i");
+      newIcon.setAttribute("data-lucide", iconName);
+      newIcon.className = `w-4 h-4 ${iconColor} shrink-0`;
+      oldIcon.replaceWith(newIcon);
+    }
   });
+  if (window.lucide && typeof window.lucide.createIcons === "function") {
+    try { window.lucide.createIcons(); } catch {}
+  }
 }
 
 window.randomizeWelcomePrompts = randomizeWelcomePrompts;
