@@ -111,7 +111,8 @@ function saveCurrentConversation(isAutoSave = false) {
   }));
   const saved = loadSavedChats();
   const existingIdx = appState.activeChatId ? saved.findIndex(c => c.id === appState.activeChatId) : -1;
-  const nowStr = new Date().toLocaleString("ar-EG");
+  const nowMs = Date.now();
+  const nowStr = new Date(nowMs).toLocaleString("ar-EG");
 
   if (existingIdx !== -1) {
     const existing = saved.splice(existingIdx, 1)[0];
@@ -119,17 +120,19 @@ function saveCurrentConversation(isAutoSave = false) {
       ...existing,
       title: existing.title || fallbackTitle,
       updatedAt: nowStr,
+      updatedAtMs: nowMs,
       history: lightweightHistory
     });
     setActiveChatId(existing.id);
   } else if (!isAutoSave) {
-    const id = Date.now().toString();
+    const id = nowMs.toString();
     setActiveChatId(id);
     saved.unshift({
       id,
       title: fallbackTitle,
       createdAt: nowStr,
       updatedAt: nowStr,
+      updatedAtMs: nowMs,
       history: lightweightHistory
     });
   } else {
@@ -5252,7 +5255,7 @@ async function _pushOneChatToCloud(chat) {
       user_id: _supabaseUser.id,
       title: String(chat.title || "محادثة محفوظة").slice(0, 120),
       messages: _stripImagesFromHistory(chat.history),
-      updated_at: new Date().toISOString()
+      updated_at: new Date(Number(chat.updatedAtMs) || Date.now()).toISOString()
     }, { onConflict: "id" });
   } catch {}
 }
@@ -5280,43 +5283,81 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
 
     const local = loadSavedChats();
     const mergedMap = new Map();
+    const remoteById = new Map();
+    const toPush = [];
 
     // ضم المحادثات المحلية أولاً
     for (const c of local) {
       if (c && c.id) mergedMap.set(String(c.id), c);
     }
-    // دمج السحابية مع الأحدث
+
+    const getChatTs = (c) => Number(c?.updatedAtMs) || 0;
+    const getChatLen = (c) => (Array.isArray(c?.history) ? c.history.length : 0);
+
+    // دمج السحابية مع اختيار النسخة الأحدث أو الأطول (الأكثر رسائل) لنفس المحادثة
     for (const r of (remoteRows || [])) {
       const id = String(r.id);
-      if (!mergedMap.has(id)) {
-        mergedMap.set(id, {
-          id,
-          title: r.title || "محادثة محفوظة",
-          createdAt: r.updated_at ? new Date(r.updated_at).toLocaleString("ar-EG") : "",
-          updatedAt: r.updated_at ? new Date(r.updated_at).toLocaleString("ar-EG") : "",
-          history: Array.isArray(r.messages) ? r.messages : []
-        });
+      const remoteTs = r.updated_at ? (Date.parse(r.updated_at) || 0) : 0;
+      const remoteMsgs = Array.isArray(r.messages) ? r.messages : [];
+      const remoteObj = {
+        id,
+        title: r.title || "محادثة محفوظة",
+        createdAt: r.updated_at ? new Date(r.updated_at).toLocaleString("ar-EG") : "",
+        updatedAt: r.updated_at ? new Date(r.updated_at).toLocaleString("ar-EG") : "",
+        updatedAtMs: remoteTs,
+        history: remoteMsgs
+      };
+      remoteById.set(id, { ts: remoteTs, len: remoteMsgs.length });
+
+      const cur = mergedMap.get(id);
+      if (!cur) {
+        mergedMap.set(id, remoteObj);
+      } else {
+        const localLen = getChatLen(cur);
+        const localTs = getChatTs(cur);
+        const remoteWins =
+          remoteMsgs.length > localLen ||
+          (remoteMsgs.length === localLen && remoteTs > localTs);
+        if (remoteWins) {
+          mergedMap.set(id, {
+            ...cur,
+            title: cur.title || remoteObj.title,
+            updatedAt: remoteObj.updatedAt,
+            updatedAtMs: Math.max(remoteTs, localTs),
+            history: remoteMsgs
+          });
+        }
       }
     }
 
-    const mergedList = Array.from(mergedMap.values()).slice(0, 30);
+    const mergedList = Array.from(mergedMap.values())
+      .sort((a, b) => getChatTs(b) - getChatTs(a))
+      .slice(0, 30);
     persistSavedChats(mergedList);
     renderSavedChats(el.chatSearchInput?.value || "");
 
-    // رفع أي محادثات محلية غير موجودة بعد في السحابة
-    const remoteIds = new Set((remoteRows || []).map(r => String(r.id)));
-    const toPush = mergedList.filter(c => !remoteIds.has(String(c.id)));
+    // رفع المحادثات الجديدة أو التي تحتوي على رسائل أحدث محلياً
+    for (const c of mergedList) {
+      const id = String(c.id);
+      const rInfo = remoteById.get(id);
+      const cLen = getChatLen(c);
+      const cTs = getChatTs(c);
+      if (!rInfo || cLen > rInfo.len || (cLen === rInfo.len && cTs > rInfo.ts)) {
+        toPush.push(c);
+      }
+    }
     if (toPush.length > 0) {
-      await sb.from("saved_chats").upsert(
+      const { error: upErr } = await sb.from("saved_chats").upsert(
         toPush.map(c => ({
           id: String(c.id),
           user_id: user.id,
           title: String(c.title || "محادثة محفوظة").slice(0, 120),
           messages: _stripImagesFromHistory(c.history),
-          updated_at: new Date().toISOString()
+          updated_at: new Date(getChatTs(c) || Date.now()).toISOString()
         })),
         { onConflict: "id" }
       );
+      if (upErr) throw upErr;
     }
 
     if (showFeedback) _setCloudStatus(`تمت المزامنة بنجاح (${mergedList.length} محادثة) ✅`);
