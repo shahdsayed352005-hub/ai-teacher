@@ -750,6 +750,7 @@
             <p>• للحصول على الرد، تُرسَل رسائلك (وأي صورة أو لقطة كاميرا تختار إرسالها) لمعالجتها عبر خادم ذكاء اصطناعي خارجي. يُنصح بعدم إرسال معلومات شخصية أو حساسة.</p>
             <p>• الكاميرا والميكروفون لا يعملان إلا بعد موافقتك اليدوية، ومكالمة الفيديو تتوقف تلقائيًا بعد دقيقتين.</p>
             <p>• يمكنك حذف بياناتك بالكامل في أي وقت من قسم «التخزين والسجل والبيانات».</p>
+            <p class="pt-1"><a href="privacy.html" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline hover:text-sky-300 font-semibold">عرض صفحة سياسة الخصوصية الكاملة</a></p>
           </div>
         </div>
 
@@ -1321,10 +1322,12 @@
         </div>
 
         <div id="cloudSyncSignedOut" class="space-y-2">
-          <p class="text-[11px] text-zinc-400 leading-relaxed">اختياري ومجاني — سجّل دخولك لحفظ ومزامنة محادثاتك المحفوظة بين الموبايل والكمبيوتر.</p>
-          <div class="flex gap-1.5">
-            <input id="cloudEmailInput" type="email" dir="ltr" placeholder="name@example.com" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 text-left" />
-            <button id="btnCloudMagicLink" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shrink-0 transition-colors">إرسال رابط</button>
+          <p class="text-[11px] text-zinc-400 leading-relaxed">اختياري ومجاني — سجّل بنفس الإيميل وكلمة المرور على الموبايل والكمبيوتر لتظهر كل محادثاتك ودفاترك وإعداداتك على الجهازين فوراً.</p>
+          <input id="cloudEmailInput" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 text-left" />
+          <input id="cloudPasswordInput" type="password" dir="ltr" minlength="6" autocomplete="current-password" placeholder="كلمة المرور (6 أحرف على الأقل)" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 text-left" />
+          <div class="flex gap-2">
+            <button id="btnCloudSignIn" type="button" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors">دخول</button>
+            <button id="btnCloudSignUp" type="button" class="flex-1 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 text-xs font-bold transition-colors">إنشاء حساب</button>
           </div>
         </div>
 

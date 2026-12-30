@@ -673,6 +673,7 @@ function formatBotMarkdown(text) {
     return stash(`<span class="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 font-semibold text-xs" dir="ltr" style="unicode-bidi:isolate;">${formatMathExpr(expr)}</span>`);
   });
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
+  html = html.replace(/(^|[\s(])\*([^\s*][^\n*]{0,120}?[^\s*]|[^\s*])\*(?=[\s).,،:؛!?]|$)/g, '$1<em class="italic text-zinc-200">$2</em>');
   html = html.replace(/^##### (.+)$/gm, '<h5 class="text-xs font-bold text-sky-200 mt-2 mb-0.5">$1</h5>');
   html = html.replace(/^#### (.+)$/gm, '<h4 class="text-xs font-extrabold text-sky-300 mt-2.5 mb-1">$1</h4>');
   html = html.replace(/^### (.+)$/gm, '<h3 class="text-sm font-bold text-indigo-300 mt-3 mb-1">$1</h3>');
@@ -5292,30 +5293,111 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
 }
 
 (function initCloudSyncUi() {
-  const btnMagic = _cloudEl("btnCloudMagicLink");
+  const btnSignIn = _cloudEl("btnCloudSignIn");
+  const btnSignUp = _cloudEl("btnCloudSignUp");
   const btnOut = _cloudEl("btnCloudSignOut");
   const btnSync = _cloudEl("btnCloudSyncNow");
   const emailInput = _cloudEl("cloudEmailInput");
-  if (!btnMagic) return;
-  btnMagic?.addEventListener("click", async () => {
-    const email = (emailInput?.value || "").trim();
+  const passwordInput = _cloudEl("cloudPasswordInput");
+  const profileEmailInput = _cloudEl("accountEmailInput");
+  if (!btnSignIn || !btnSignUp) return;
+
+  // تعبئة الإيميل تلقائياً من خانة الحساب المحلية لتجنّب كتابته مرتين
+  const syncEmailFromProfile = () => {
+    if (!emailInput || emailInput.value.trim()) return;
+    const pEmail = (profileEmailInput?.value || "").trim();
+    if (pEmail && pEmail.includes("@")) emailInput.value = pEmail;
+  };
+  profileEmailInput?.addEventListener("input", () => {
+    if (emailInput && !emailInput.matches(":focus")) {
+      emailInput.value = profileEmailInput.value.trim();
+    }
+  });
+
+  const validateCreds = () => {
+    const email = (emailInput?.value || profileEmailInput?.value || "").trim();
+    const password = passwordInput?.value || "";
     if (!email || !email.includes("@")) {
       _setCloudStatus("اكتب بريداً إلكترونياً صحيحاً أولاً.", true);
-      return;
+      return null;
     }
+    if (password.length < 6) {
+      _setCloudStatus("كلمة المرور لازم تكون 6 أحرف على الأقل.", true);
+      return null;
+    }
+    if (emailInput && !emailInput.value.trim()) emailInput.value = email;
+    return { email, password };
+  };
+
+  const mapAuthError = (err) => {
+    const m = String(err?.message || "").toLowerCase();
+    if (m.includes("invalid login credentials")) return "الإيميل أو كلمة المرور غير صحيحة.";
+    if (m.includes("email not confirmed")) return "الإيميل غير مؤكد بعد — أوقف خيار Confirm email من Supabase أو افتح رسالة التأكيد في بريدك.";
+    if (m.includes("user already registered") || m.includes("already been registered")) return "الحساب موجود بالفعل — اضغط زر «دخول».";
+    if (m.includes("password should be at least")) return "كلمة المرور لازم تكون 6 أحرف على الأقل.";
+    if (m.includes("rate limit")) return "محاولات كثيرة متتالية — انتظر دقيقة وجرّب تاني.";
+    return err?.message ? `تعذّر تسجيل الدخول (${err.message})` : "تعذّر تسجيل الدخول حالياً.";
+  };
+
+  const handleSignedIn = async (user, msg) => {
+    _renderCloudAuthState(user);
+    if (passwordInput) passwordInput.value = "";
+    _setCloudStatus(msg);
+    try { await syncSavedChatsWithCloud(false); } catch {}
+    try { await _syncUserData(false, true); } catch {}
+  };
+
+  const doSignIn = async () => {
+    const creds = validateCreds();
+    if (!creds) return;
     try {
-      _setCloudStatus("جاري إرسال رابط الدخول...");
+      btnSignIn.disabled = true;
+      btnSignUp.disabled = true;
+      _setCloudStatus("جاري تسجيل الدخول والمزامنة...");
       const sb = await _getSupabaseClient();
-      const { error } = await sb.auth.signInWithOtp({
-        email,
+      const { data, error } = await sb.auth.signInWithPassword(creds);
+      if (error) throw error;
+      if (!data?.session?.user) throw new Error("لم يتم فتح جلسة دخول.");
+      await handleSignedIn(data.session.user, "تم تسجيل الدخول وتفعيل المزامنة ✅");
+    } catch (err) {
+      _setCloudStatus(mapAuthError(err), true);
+    } finally {
+      btnSignIn.disabled = false;
+      btnSignUp.disabled = false;
+    }
+  };
+
+  const doSignUp = async () => {
+    const creds = validateCreds();
+    if (!creds) return;
+    try {
+      btnSignIn.disabled = true;
+      btnSignUp.disabled = true;
+      _setCloudStatus("جاري إنشاء الحساب...");
+      const sb = await _getSupabaseClient();
+      const { data, error } = await sb.auth.signUp({
+        email: creds.email,
+        password: creds.password,
         options: { emailRedirectTo: window.location.origin + window.location.pathname }
       });
       if (error) throw error;
-      _setCloudStatus("تم إرسال رابط الدخول لبريدك الإلكتروني ✅ افتحه لتفعيل المزامنة.");
+      if (data?.session?.user) {
+        await handleSignedIn(data.session.user, "تم إنشاء حسابك وتفعيل المزامنة بين الأجهزة ✅");
+      } else {
+        _setCloudStatus("تم إنشاء الحساب ✅ — أوقف Confirm email في إعدادات Supabase ثم اضغط «دخول»، أو افتح رابط التأكيد في بريدك.");
+      }
     } catch (err) {
-      const detail = err?.message ? ` (${err.message})` : "";
-      _setCloudStatus(`تعذّر إرسال الرابط${detail}`, true);
+      _setCloudStatus(mapAuthError(err), true);
+    } finally {
+      btnSignIn.disabled = false;
+      btnSignUp.disabled = false;
     }
+  };
+
+  btnSignIn.addEventListener("click", doSignIn);
+  btnSignUp.addEventListener("click", doSignUp);
+  passwordInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); doSignIn(); }
   });
 
   btnSync?.addEventListener("click", async () => { await syncSavedChatsWithCloud(true); await _syncUserData(true, true); });
@@ -5362,6 +5444,7 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
   if (accModal && window.MutationObserver) {
     const obs = new MutationObserver(() => {
       if (!accModal.classList.contains("hidden")) {
+        syncEmailFromProfile();
         checkExistingSession(false);
       }
     });

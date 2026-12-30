@@ -116,7 +116,22 @@ export default async function handler(req, res) {
 
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-    const { res: apiRes, data } = await postWithRetry(endpoint, sanitizedBody, 2);
+    let { res: apiRes, data } = await postWithRetry(endpoint, sanitizedBody, 2);
+    // إعادة محاولة واحدة تلقائياً إذا عاد الرد مقطوعاً بشكل غير طبيعي (مثل عنوان فقط أو **)
+    if (apiRes.ok) {
+      const txt = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+      const looksCutOff =
+        (txt.length > 0 && txt.length < 180 && (/(?:^|\n)#{1,6}\s*(?:\d+\.?\s*)?$/.test(txt) || /\*\*\s*$/.test(txt) || /[:\-]\s*$/.test(txt))) ||
+        (txt.length > 0 && txt.length < 60 && /^#/.test(txt));
+      if (looksCutOff) {
+        const retry = await postWithRetry(endpoint, sanitizedBody, 1);
+        const retryTxt = String(retry.data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+        if (retry.res.ok && retryTxt.length > txt.length) {
+          apiRes = retry.res;
+          data = retry.data;
+        }
+      }
+    }
     return res.status(apiRes.status).json(data);
   } catch (err) {
     return res.status(500).json({ error: err.message || "خطأ غير متوقع في الخادم." });
