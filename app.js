@@ -6039,7 +6039,7 @@ const _SYNC_LISTS = {
 };
 const _SYNC_VALUES = [
   "ai_teacher_speech_rate_v1", "ai_teacher_tts_voice_v1", "ai_teacher_theme_v1",
-  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1", "ai_teacher_streak_v1", "ai_teacher_memory_enabled_v1", "ai_teacher_custom_instructions_v1", "ai_teacher_about_me_v1", "ai_teacher_notify_reply_v1"
+  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1", "ai_teacher_streak_v1", "ai_teacher_memory_enabled_v1", "ai_teacher_custom_instructions_v1", "ai_teacher_about_me_v1"
 ];
 const _SYNC_ALL = Object.keys(_SYNC_LISTS).concat(_SYNC_VALUES);
 
