@@ -190,15 +190,19 @@ export default async function handler(req, res) {
       const finishReason = String(cand?.finishReason || "");
       const isBroken = (t, fr) => {
         if (!t) return true;
+        if (fr === "MAX_TOKENS") return true;
         if (((t.match(/```/g) || []).length % 2) === 1) return true;
         if (/<html/i.test(t) && !/<\/html>/i.test(t)) return true;
         if (/<style/i.test(t) && !/<\/style>/i.test(t)) return true;
-        if (fr === "MAX_TOKENS" && t.length < 800) return true;
         if (t.length < 90 && /^#/.test(t)) return true;
+        if (t.length < 450 && /(\*\*|[:：\-–—،,;]|\s+(?:و|في|على|من|عن|أن|ان|إلى|الى))$/.test(t)) return true;
         return false;
       };
       if (isBroken(outTxt, finishReason)) {
-        const retry = await postWithRetry(endpoint, GEMINI_API_KEY, sanitizedBody, 0);
+        const retryBody = finishReason === "MAX_TOKENS"
+          ? { ...sanitizedBody, generationConfig: { ...sanitizedBody.generationConfig, maxOutputTokens: 8192 } }
+          : sanitizedBody;
+        const retry = await postWithRetry(endpoint, GEMINI_API_KEY, retryBody, 0);
         const rCand = retry.data?.candidates?.[0];
         const retryTxt = String(rCand?.content?.parts?.[0]?.text || "").trim();
         const retryFr = String(rCand?.finishReason || "");
