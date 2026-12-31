@@ -188,10 +188,21 @@ export default async function handler(req, res) {
       const cand = data?.candidates?.[0];
       const outTxt = String(cand?.content?.parts?.[0]?.text || "").trim();
       const finishReason = String(cand?.finishReason || "");
-      if (!outTxt || (finishReason === "MAX_TOKENS" && outTxt.length < 400)) {
+      const isBroken = (t, fr) => {
+        if (!t) return true;
+        if (((t.match(/```/g) || []).length % 2) === 1) return true;
+        if (/<html/i.test(t) && !/<\/html>/i.test(t)) return true;
+        if (/<style/i.test(t) && !/<\/style>/i.test(t)) return true;
+        if (fr === "MAX_TOKENS" && t.length < 800) return true;
+        if (t.length < 90 && /^#/.test(t)) return true;
+        return false;
+      };
+      if (isBroken(outTxt, finishReason)) {
         const retry = await postWithRetry(endpoint, GEMINI_API_KEY, sanitizedBody, 0);
-        const retryTxt = String(retry.data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-        if (retry.res.ok && retryTxt.length > outTxt.length) {
+        const rCand = retry.data?.candidates?.[0];
+        const retryTxt = String(rCand?.content?.parts?.[0]?.text || "").trim();
+        const retryFr = String(rCand?.finishReason || "");
+        if (retry.res.ok && ((!isBroken(retryTxt, retryFr) && isBroken(outTxt, finishReason)) || retryTxt.length > outTxt.length)) {
           apiRes = retry.res;
           data = retry.data;
         }

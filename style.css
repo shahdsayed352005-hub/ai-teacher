@@ -327,7 +327,8 @@ html[dir="ltr"] #settingsSearchInput {
 }
 
 /* خط يدعم العربية والإنجليزية داخل محرر Canvas بدون مربعات */
-#canvasContentEditor {
+#canvasContentEditor,
+#codeLabEditor {
   font-family: 'Cairo', 'Fira Code', monospace;
   direction: ltr;
   text-align: left;

@@ -2614,7 +2614,7 @@ async function _handleSendMessageInner(text) {
     const wantsFlashcards = isFlashcardsRequest(message);
     const wantsImageGen = isImageGenRequest(message) || activeToolMode === "image_gen";
     const wantsSearchLinks = !wantsImageGen && isSearchLinksRequest(message);
-    if (!wantsImageGen) {
+    if (!wantsImageGen && !wantsQuiz && !wantsFlashcards && activeToolMode !== "canvas") {
       effectivePrompt += "\n\n[أسلوب الشرح الشامل والمفصّل]: سواء كان الرد في الشات العادي أو في PDF، قدّم دائماً إجابة شاملة ومتكاملة بدون اختصار مخلّ أو تخطي مواضيع أساسية. إذا طلب المستخدم لغة برمجة كاملة أو منهجاً كاملاً، فغطِّ جميع المحاور الأساسية والمتقدمة بالتفصيل المنظم في وحدات/أقسام واضحة تشمل: (1) الشرح النظري العميق ولماذا الفكرة مهمة، (2) جداول مقارنة بصيغة Markdown عند الحاجة، (3) أمثلة كود كاملة وواضحة بتعليقات إنجليزية قصيرة يتبعها فوراً `> شرح الكود: ...` بالعربي خطوة بخطوة، (4) مربع `> مثال من الحياة الواقعية: ...`، (5) `> تدريب سريع: ...` مع الحل المختصر.";
     }
     if (wantsPdf || wantsDiagram) {
@@ -2695,8 +2695,8 @@ async function _handleSendMessageInner(text) {
     metaEl.textContent = result.sourceNote;
     el.btnSend.disabled = false;
     try {
-      if (document.hidden && localStorage.getItem("ai_teacher_notify_reply_v1") === "1" && "Notification" in window && Notification.permission === "granted") {
-        new Notification("AI Teacher", { body: "اكتمل الرد في محادثتك ✅" });
+      if (document.hidden && localStorage.getItem("ai_teacher_notify_reply_v1") === "1" && typeof window.__aiTeacherNotify === "function") {
+        window.__aiTeacherNotify("AI Teacher", "اكتمل الرد في محادثتك ✅");
       }
     } catch {}
     if (wantsPdf) {
@@ -3717,12 +3717,17 @@ function randomizeWelcomePrompts() {
 window.randomizeWelcomePrompts = randomizeWelcomePrompts;
 randomizeWelcomePrompts();
 
-document.getElementById("navNewChat")?.addEventListener("click", () => {
+const _clearActiveToolOnNewChat = () => {
+  activeToolMode = null;
+  if (typeof renderActiveToolChip === "function") renderActiveToolChip();
+  else if (toolsEl && toolsEl.activeToolBar) {
+    toolsEl.activeToolBar.innerHTML = "";
+    toolsEl.activeToolBar.classList.add("hidden");
+  }
   setTimeout(randomizeWelcomePrompts, 30);
-});
-document.getElementById("btnClearChat")?.addEventListener("click", () => {
-  setTimeout(randomizeWelcomePrompts, 30);
-});
+};
+document.getElementById("navNewChat")?.addEventListener("click", _clearActiveToolOnNewChat);
+document.getElementById("btnClearChat")?.addEventListener("click", _clearActiveToolOnNewChat);
 
 
 // ===== ربط البريد الإلكتروني والترحيب الشخصي وصورة البروفايل =====
@@ -6351,6 +6356,9 @@ renderStudyStreakBadge();
       }
       try { localStorage.setItem(NOTIFY_KEY, toggleNotify.checked ? "1" : "0"); } catch {}
       flashStatus(toggleNotify.checked ? "الإشعارات مفعّلة ✅" : "الإشعارات متوقفة");
+      if (toggleNotify.checked && typeof window.__aiTeacherNotify === "function") {
+        window.__aiTeacherNotify("AI Teacher", "تم تفعيل الإشعارات بنجاح ✅");
+      }
     });
   }
 
@@ -6379,3 +6387,18 @@ renderStudyStreakBadge();
   loadPersonalIntelUI();
   window.addEventListener("focus", loadPersonalIntelUI);
 })();
+
+window.__aiTeacherNotify = async function (title, body) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const opts = { body: String(body || ""), icon: "assets/icon-192.png", badge: "assets/icon-192.png" };
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && typeof reg.showNotification === "function") {
+        await reg.showNotification(String(title || "AI Teacher"), opts);
+        return;
+      }
+    }
+    new Notification(String(title || "AI Teacher"), opts);
+  } catch {}
+};
