@@ -534,6 +534,50 @@ function hydrateInteractiveWidgets(container) {
   });
 }
 
+function isSearchLinksRequest(msg) {
+  return /يوتيوب|فيديو|فيديوهات|لينك|لينكات|رابط|روابط|مصادر|مراجع|مقال|مقالات|كورس|كورسات|جوجل|youtube|video|videos|link|links|source|sources|tutorial|google/i.test(String(msg || ""));
+}
+
+function appendSearchLinksCard(bubble, rawMessage) {
+  const query = String(rawMessage || "")
+    .replace(/(?:ابعت|ابعتلي|هات|هاتلي|اعمل|اديني|عايز|عايزة|عاوز|ممكن|من|عن|على|في|لـ|ال|و|لي)?\s*(?:يوتيوب|فيديو|فيديوهات|لينك|لينكات|رابط|روابط|مصادر|مراجع|مقال|مقالات|كورس|كورسات|جوجل|بحث|youtube|video|videos|link|links|source|sources|tutorial|google)/gi, " ")
+    .replace(/[؟?!.,:؛()]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const finalQuery = (query || String(rawMessage || "").trim()).slice(0, 120);
+  if (!finalQuery) return;
+  const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(finalQuery)}`;
+  const gUrl = `https://www.google.com/search?q=${encodeURIComponent(finalQuery)}`;
+
+  const card = document.createElement("div");
+  card.className = "mt-3 p-2.5 rounded-2xl bg-zinc-950/90 border border-zinc-800 space-y-2";
+  const label = document.createElement("div");
+  label.className = "text-[11px] font-semibold text-zinc-300";
+  label.textContent = `روابط بحث مباشرة عن: «${finalQuery}»`;
+  const row = document.createElement("div");
+  row.className = "flex flex-wrap items-center gap-2";
+
+  const ytLink = document.createElement("a");
+  ytLink.href = ytUrl;
+  ytLink.target = "_blank";
+  ytLink.rel = "noopener noreferrer";
+  ytLink.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors";
+  ytLink.textContent = "▶ بحث في YouTube";
+
+  const gLink = document.createElement("a");
+  gLink.href = gUrl;
+  gLink.target = "_blank";
+  gLink.rel = "noopener noreferrer";
+  gLink.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors";
+  gLink.textContent = "🔎 بحث في Google";
+
+  row.appendChild(ytLink);
+  row.appendChild(gLink);
+  card.appendChild(label);
+  card.appendChild(row);
+  bubble.appendChild(card);
+}
+
 function appendGeneratedImageCard(bubble, promptEn) {
   const cleanPrompt = String(promptEn || "").trim().slice(0, 500);
   if (!cleanPrompt) return;
@@ -555,17 +599,46 @@ function appendGeneratedImageCard(bubble, promptEn) {
   const actions = document.createElement("div");
   actions.className = "hidden flex flex-wrap items-center justify-between gap-2 pt-1";
   const btnGroup = document.createElement("div");
-  btnGroup.className = "flex items-center gap-1.5";
+  btnGroup.className = "flex flex-wrap items-center gap-1.5";
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors";
+  saveBtn.textContent = "تحميل على الجهاز";
+  saveBtn.addEventListener("click", async () => {
+    const prev = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "جاري التحميل...";
+    try {
+      const resp = await fetch(currentUrl, { mode: "cors" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = `ai-teacher-image-${Date.now()}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+      saveBtn.textContent = "تم التحميل ✅";
+    } catch {
+      window.open(currentUrl, "_blank", "noopener,noreferrer");
+      saveBtn.textContent = "فتح للحفظ";
+    } finally {
+      setTimeout(() => { saveBtn.textContent = prev; saveBtn.disabled = false; }, 1800);
+    }
+  });
   const dlLink = document.createElement("a");
   dlLink.href = currentUrl;
   dlLink.target = "_blank";
   dlLink.rel = "noopener noreferrer";
   dlLink.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold";
-  dlLink.textContent = "فتح / حفظ الصورة";
+  dlLink.textContent = "فتح الصورة";
   const retryBtn = document.createElement("button");
   retryBtn.type = "button";
   retryBtn.className = "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold border border-zinc-700";
   retryBtn.textContent = "إعادة المحاولة";
+  btnGroup.appendChild(saveBtn);
   btnGroup.appendChild(dlLink);
   btnGroup.appendChild(retryBtn);
 
@@ -2539,6 +2612,7 @@ async function _handleSendMessageInner(text) {
     const wantsQuiz = isQuizRequest(message);
     const wantsFlashcards = isFlashcardsRequest(message);
     const wantsImageGen = isImageGenRequest(message) || activeToolMode === "image_gen";
+    const wantsSearchLinks = !wantsImageGen && isSearchLinksRequest(message);
     effectivePrompt += "\n\n[أسلوب الشرح الشامل والمفصّل]: سواء كان الرد في الشات العادي أو في PDF، قدّم دائماً إجابة شاملة ومتكاملة بدون اختصار مخلّ أو تخطي مواضيع أساسية. إذا طلب المستخدم لغة برمجة كاملة أو منهجاً كاملاً، فغطِّ جميع المحاور الأساسية والمتقدمة بالتفصيل المنظم في وحدات/أقسام واضحة تشمل: (1) الشرح النظري العميق ولماذا الفكرة مهمة، (2) جداول مقارنة بصيغة Markdown عند الحاجة، (3) أمثلة كود كاملة وواضحة بتعليقات إنجليزية قصيرة يتبعها فوراً `> شرح الكود: ...` بالعربي خطوة بخطوة، (4) مربع `> مثال من الحياة الواقعية: ...`، (5) `> تدريب سريع: ...` مع الحل المختصر.";
     if (wantsPdf || wantsDiagram) {
       effectivePrompt += "\n\n[قالب ملف PDF الاحترافي]: المستخدم يطلب ملف PDF. التطبيق يصدّر ردك مباشرة ككتاب PDF منسّق مع ترقيم صفحات، لذلك لا تقل أبداً إنك لا تستطيع إنشاء PDF، ولا تكتب أي مقدمات أو خاتمات دردشة (مثل أهلاً بك يا بطل أو هل تحتاج شيئاً آخر). ابدأ مباشرةً بعنوان نظيف بدون إيموجي بصيغة `# العنوان`، ثم أقسام `## 1. ...` تتضمن: شرحاً نظرياً عميقاً، جدول مقارنة بصيغة Markdown (`| العمود | العمود |`) عند الحاجة، أمثلة كود واضحة يتبعها مباشرةً `> شرح الكود: ...`، ومربع `> مثال من الحياة الواقعية: ...`، واختم بـ `> تدريب سريع: ...` مع الحل المختصر أو `> خاتمة: ...`.";
@@ -2551,6 +2625,9 @@ async function _handleSendMessageInner(text) {
     }
     if (wantsFlashcards) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب بطاقات حفظ ومراجعة. التطبيق يعرض كتلة ```flashcards ... ``` كبطاقات تفاعلية تنقلب بالضغط! ضع داخل ردك كتلة ```flashcards تحتوي JSON صالحاً تماماً بهذا الشكل (5 أو 6 بطاقات): {\"title\": \"عنوان المجموعة\", \"cards\": [{\"front\": \"السؤال أو المصطلح\", \"back\": \"الإجابة أو التعريف المختصر\"}]}.";
+    }
+    if (wantsSearchLinks) {
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب روابط أو فيديوهات أو مصادر. لا تخترع روابط قديمة أو وهمية! قدّم الشرح أو المصطلحات البحثية المناسبة فقط، وسيضيف التطبيق تلقائياً روابط بحث مباشرة وشغّالة من YouTube وGoogle أسفل ردك.";
     }
     if (wantsImageGen) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة جديدة مجاناً. لا تقل إنك لا تستطيع توليد الصور! ابدأ ردك حتماً في أول سطر بهذا التنسيق الدقيق (بالإنجليزية فقط وبدون علامات تنصيص أو نجمات): IMAGE_PROMPT: <detailed realistic English description of the exact requested subject, natural candid photography, real daylight, authentic textures, lifelike lighting, shot on DSLR 50mm lens, sharp focus, no text, no watermark>. ثم اكتب في السطر الثاني جملة عربية قصيرة كاملة تصف الصورة. (لا تغيّر إلى كرتون أو رسم إلا إذا طلب المستخدم ذلك صراحةً.)";
@@ -2605,6 +2682,9 @@ async function _handleSendMessageInner(text) {
         engPrompt += ", photorealistic natural photography, real daylight, authentic textures, shot on DSLR 50mm lens, sharp focus, no text, no watermark";
       }
       appendGeneratedImageCard(bubble, engPrompt);
+    }
+    if (wantsSearchLinks) {
+      appendSearchLinksCard(bubble, message);
     }
     avatar.classList.remove("spectrum-gradient");
     el.spectrumThinkingBar.classList.add("hidden");
