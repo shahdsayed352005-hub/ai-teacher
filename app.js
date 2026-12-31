@@ -824,8 +824,14 @@ function formatBotMarkdown(text) {
   return html;
 }
 
+function _isAppInBackground() {
+  if (document.hidden) return true;
+  if (typeof document.hasFocus === "function" && !document.hasFocus()) return true;
+  return false;
+}
+
 async function streamTextIntoElement(targetEl, fullText) {
-  if (document.hidden || /```(?:quiz|flashcards|svg)\b/i.test(fullText) || (targetEl?.dataset?.instantRender === "1")) {
+  if (_isAppInBackground() || /```(?:quiz|flashcards|svg)\b/i.test(fullText) || (targetEl?.dataset?.instantRender === "1")) {
     targetEl.innerHTML = formatBotMarkdown(fullText);
     if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(targetEl);
     el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
@@ -833,15 +839,34 @@ async function streamTextIntoElement(targetEl, fullText) {
   }
   const words = fullText.split(" ");
   let current = "";
-  for (let i = 0; i < words.length; i++) {
-    current += (i === 0 ? "" : " ") + words[i];
-    targetEl.innerHTML = formatBotMarkdown(current) + '<span class="inline-block w-1.5 h-4 spectrum-gradient rounded-full align-middle animate-pulse mr-1"></span>';
-    el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
-    if (appState.activeChatId && Date.now() - _lastBroadcastAt > 250) {
-      _lastBroadcastAt = Date.now();
-      _broadcastLiveChat({ chatId: String(appState.activeChatId), phase: "stream", text: current });
+  let skipAnimation = false;
+  let wakeTimer = null;
+  const onLeave = () => {
+    skipAnimation = true;
+    if (typeof wakeTimer === "function") wakeTimer();
+  };
+  document.addEventListener("visibilitychange", onLeave);
+  window.addEventListener("blur", onLeave);
+  window.addEventListener("pagehide", onLeave);
+  try {
+    for (let i = 0; i < words.length; i++) {
+      if (skipAnimation || _isAppInBackground()) break;
+      current += (i === 0 ? "" : " ") + words[i];
+      targetEl.innerHTML = formatBotMarkdown(current) + '<span class="inline-block w-1.5 h-4 spectrum-gradient rounded-full align-middle animate-pulse mr-1"></span>';
+      el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+      if (appState.activeChatId && Date.now() - _lastBroadcastAt > 250) {
+        _lastBroadcastAt = Date.now();
+        _broadcastLiveChat({ chatId: String(appState.activeChatId), phase: "stream", text: current });
+      }
+      await new Promise((resolve) => {
+        const tid = setTimeout(() => { wakeTimer = null; resolve(); }, 20);
+        wakeTimer = () => { clearTimeout(tid); wakeTimer = null; resolve(); };
+      });
     }
-    await new Promise(r => setTimeout(r, 20));
+  } finally {
+    document.removeEventListener("visibilitychange", onLeave);
+    window.removeEventListener("blur", onLeave);
+    window.removeEventListener("pagehide", onLeave);
   }
   targetEl.innerHTML = formatBotMarkdown(fullText);
   if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(targetEl);
@@ -2695,7 +2720,7 @@ async function _handleSendMessageInner(text) {
     metaEl.textContent = result.sourceNote;
     el.btnSend.disabled = false;
     try {
-      if (document.hidden && localStorage.getItem("ai_teacher_notify_reply_v1") === "1" && typeof window.__aiTeacherNotify === "function") {
+      if (_isAppInBackground() && localStorage.getItem("ai_teacher_notify_reply_v1") === "1" && typeof window.__aiTeacherNotify === "function") {
         window.__aiTeacherNotify("AI Teacher", "اكتمل الرد في محادثتك ✅");
       }
     } catch {}
