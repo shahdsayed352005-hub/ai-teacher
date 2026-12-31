@@ -1937,14 +1937,14 @@ function renderSavedChats(filterText = "") {
       <div class="group flex items-center justify-between gap-1.5 px-3 py-2 rounded-full cursor-pointer transition-colors ${isActive ? "bg-zinc-900 text-white" : "text-zinc-300 hover:bg-zinc-900/70"}" data-load-id="${item.id}">
         <span class="truncate text-sm font-medium flex-1 min-w-0">${isPinned ? "📌 " : ""}${escapeHtml(item.title)}</span>
         <div class="flex items-center gap-0.5 shrink-0">
-          <button type="button" data-pin-id="${item.id}" title="${isPinned ? "إلغاء التثبيت" : "تثبيت"}" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 ${isPinned ? "text-amber-400 opacity-100" : "hover:text-amber-300"} transition-opacity">
-            <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+          <button type="button" data-pin-id="${item.id}" aria-label="تثبيت" title="${isPinned ? "إلغاء التثبيت" : "تثبيت"}" class="opacity-80 sm:opacity-60 group-hover:opacity-100 p-1.5 sm:p-1 rounded-full hover:bg-zinc-800 ${isPinned ? "text-amber-400 opacity-100" : "hover:text-amber-300"} transition-opacity">
+            <i data-lucide="pin" class="w-3.5 h-3.5 pointer-events-none"></i>
           </button>
-          <button type="button" data-rename-id="${item.id}" title="إعادة تسمية" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 hover:text-sky-400 transition-opacity">
-            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          <button type="button" data-rename-id="${item.id}" aria-label="إعادة تسمية" title="إعادة تسمية" class="opacity-80 sm:opacity-60 group-hover:opacity-100 p-1.5 sm:p-1 rounded-full hover:bg-zinc-800 hover:text-sky-400 transition-opacity">
+            <i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i>
           </button>
-          <button type="button" data-delete-id="${item.id}" title="حذف" class="opacity-60 group-hover:opacity-100 p-1 rounded-full hover:bg-zinc-800 hover:text-rose-400 transition-opacity">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          <button type="button" data-delete-id="${item.id}" aria-label="حذف" title="حذف" class="opacity-80 sm:opacity-60 group-hover:opacity-100 p-1.5 sm:p-1 rounded-full hover:bg-zinc-800 hover:text-rose-400 transition-opacity">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
           </button>
         </div>
       </div>
@@ -1995,11 +1995,15 @@ function renderSavedChats(filterText = "") {
   el.savedChatsList.querySelectorAll("[data-delete-id]").forEach(btn => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
+      e.preventDefault();
       const delId = btn.dataset.deleteId;
       const filteredList = loadSavedChats().filter(c => c.id !== delId);
       persistSavedChats(filteredList);
       if (appState.activeChatId === delId) setActiveChatId(null);
       renderSavedChats(el.chatSearchInput?.value || "");
+      if (typeof window.__aiTeacherDeleteOneChat === "function") {
+        window.__aiTeacherDeleteOneChat(delId);
+      }
     });
   });
 
@@ -5531,6 +5535,18 @@ async function _pushOneChatToCloud(chat) {
   } catch {}
 }
 window.__aiTeacherSyncOneChat = _pushOneChatToCloud;
+
+async function _deleteOneChatFromCloud(chatId) {
+  if (!chatId) return;
+  try {
+    const sb = await _getSupabaseClient();
+    const { data: { session } } = await sb.auth.getSession();
+    const user = session?.user || _supabaseUser;
+    if (!user) return;
+    await sb.from("saved_chats").delete().eq("id", String(chatId)).eq("user_id", user.id);
+  } catch {}
+}
+window.__aiTeacherDeleteOneChat = _deleteOneChatFromCloud;
 
 async function syncSavedChatsWithCloud(showFeedback = true) {
   try {
