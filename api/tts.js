@@ -3,11 +3,16 @@ const RATE_MAX_REQ = 25;
 const ipHits = new Map();
 
 function isRateLimited(req) {
+  const h = req.headers || {};
   const ip =
-    String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+    String(h["x-vercel-forwarded-for"] || h["x-real-ip"] || h["x-forwarded-for"] || "").split(",")[0].trim().slice(0, 64) ||
     req.socket?.remoteAddress ||
     "unknown";
   const now = Date.now();
+  if (ipHits.size > 2000) {
+    for (const [k, v] of ipHits) if (now - v.start > RATE_WINDOW_MS) ipHits.delete(k);
+    if (ipHits.size > 2000) ipHits.clear();
+  }
   const entry = ipHits.get(ip);
   if (!entry || now - entry.start > RATE_WINDOW_MS) {
     ipHits.set(ip, { count: 1, start: now });
@@ -20,7 +25,11 @@ function isRateLimited(req) {
 
 function isAllowedOrigin(req) {
   const origin = req.headers.origin;
-  if (!origin) return true;
+  if (!origin) {
+    const site = req.headers["sec-fetch-site"];
+    if (site && site !== "same-origin" && site !== "none") return false;
+    return true;
+  }
   const host = req.headers.host;
   if (!host) return true;
   try {
@@ -86,13 +95,19 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "TTS service is not configured." });
   }
 
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  let body = {};
+  try {
+    body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  } catch {
+    return res.status(400).json({ error: "Invalid JSON" });
+  }
+  if (!body || typeof body !== "object") body = {};
   const text = String(body.text || "").trim().slice(0, 600);
   if (!text) {
     return res.status(400).json({ error: "Missing text" });
   }
   const voiceName = ALLOWED_VOICES.has(body.voiceName) ? body.voiceName : "Aoede";
-  const languageCode = typeof body.lang === "string" && body.lang.length <= 12 ? body.lang : undefined;
+  const languageCode = typeof body.lang === "string" && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(body.lang) ? body.lang : undefined;
   const cacheKey = `${voiceName}|${languageCode && !languageCode.startsWith("ar-") ? languageCode : "auto"}|${text}`;
   if (SHARED_TTS_CACHE.has(cacheKey)) {
     return res.status(200).json({ ...SHARED_TTS_CACHE.get(cacheKey), cached: true });
@@ -120,7 +135,7 @@ export default async function handler(req, res) {
     }
   };
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent";
 
   try {
     let upstream = null;
@@ -128,16 +143,18 @@ export default async function handler(req, res) {
     for (let attempt = 0; attempt < 2; attempt++) {
       upstream = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify(payload)
       });
-      data = await upstream.json();
+      data = await upstream.json().catch(() => ({}));
       if (upstream.ok) break;
-      if (![429, 502, 503, 504].includes(upstream.status) || attempt === 1) break;
+      if (![502, 503, 504].includes(upstream.status) || attempt === 1) break;
       await new Promise((r) => setTimeout(r, 450));
     }
     if (!upstream?.ok) {
-      return res.status(upstream?.status || 502).json({ error: data?.error?.message || "Upstream TTS error" });
+      const st = upstream?.status || 502;
+      const msg = String(data?.error?.message || "").replace(/gemini|google|generativelanguage/gi, "AI").slice(0, 200);
+      return res.status(st).json({ error: msg || "Upstream TTS error" });
     }
     const part = data?.candidates?.[0]?.content?.parts?.find((p) => p?.inlineData?.data);
     if (!part) {
@@ -151,6 +168,6 @@ export default async function handler(req, res) {
     SHARED_TTS_CACHE.set(cacheKey, ready);
     return res.status(200).json(ready);
   } catch (err) {
-    return res.status(502).json({ error: String(err?.message || "TTS failed") });
+    return res.status(502).json({ error: "TTS failed" });
   }
 }

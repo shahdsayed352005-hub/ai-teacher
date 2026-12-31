@@ -1,21 +1,32 @@
+// ===== وسيط المحادثة: يحمي المفتاح ويتحقق من كل ما يصل من المتصفح =====
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_REQ = 20;
 const rateBuckets = new Map();
 
+const MAX_TEXT_CHARS = 30000;
+const MAX_SYSTEM_CHARS = 40000;
+const MAX_PARTS_PER_TURN = 12;
+const MAX_TURNS = 40;
+const MAX_INLINE_BASE64 = 3000000; // ~2.2MB صورة
+const MAX_BODY_CHARS = 3800000; // أقل من حد Vercel (4.5MB)
+const ALLOWED_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif"]);
+
 function getClientIp(req) {
-  const xff = req.headers?.["x-forwarded-for"];
-  if (typeof xff === "string" && xff.length > 0) {
-    return xff.split(",")[0].trim();
-  }
+  const h = req.headers || {};
+  const v = h["x-vercel-forwarded-for"] || h["x-real-ip"] || h["x-forwarded-for"];
+  if (typeof v === "string" && v.length > 0) return v.split(",")[0].trim().slice(0, 64);
   return req.socket?.remoteAddress || "unknown";
 }
 
 function isRateLimited(req) {
   const ip = getClientIp(req);
   const now = Date.now();
+  if (rateBuckets.size > 2000) {
+    for (const [k, v] of rateBuckets) if (now - v.start > RATE_WINDOW_MS) rateBuckets.delete(k);
+    if (rateBuckets.size > 2000) rateBuckets.clear();
+  }
   const entry = rateBuckets.get(ip);
   if (!entry || now - entry.start > RATE_WINDOW_MS) {
-    if (rateBuckets.size > 500) rateBuckets.clear();
     rateBuckets.set(ip, { count: 1, start: now });
     return false;
   }
@@ -25,9 +36,14 @@ function isRateLimited(req) {
 }
 
 function isAllowedOrigin(req) {
-  const origin = req.headers?.origin || "";
-  if (!origin) return true; // same-origin navigation or server health checks
-  const host = req.headers?.host || "";
+  const h = req.headers || {};
+  const origin = h.origin || "";
+  if (!origin) {
+    const site = h["sec-fetch-site"];
+    if (site && site !== "same-origin" && site !== "none") return false;
+    return true;
+  }
+  const host = h.host || "";
   try {
     const parsed = new URL(origin);
     return parsed.host === host || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
@@ -36,58 +52,106 @@ function isAllowedOrigin(req) {
   }
 }
 
-async function postWithRetry(endpoint, bodyObj, maxRetries = 2) {
+function sanitizeParts(parts) {
+  if (!Array.isArray(parts) || parts.length === 0 || parts.length > MAX_PARTS_PER_TURN) return null;
+  const out = [];
+  for (const p of parts) {
+    if (!p || typeof p !== "object") return null;
+    if (typeof p.text === "string") {
+      out.push({ text: p.text.slice(0, MAX_TEXT_CHARS) });
+      continue;
+    }
+    const inline = p.inline_data || p.inlineData;
+    if (inline && typeof inline === "object") {
+      const mime = String(inline.mime_type || inline.mimeType || "").toLowerCase();
+      const data = String(inline.data || "");
+      if (!ALLOWED_IMAGE_MIME.has(mime)) return null;
+      if (!data || data.length > MAX_INLINE_BASE64 || !/^[A-Za-z0-9+/_=-]+$/.test(data)) return null;
+      out.push({ inline_data: { mime_type: mime, data } });
+      continue;
+    }
+    return null;
+  }
+  return out;
+}
+
+function sanitizeContents(contents) {
+  if (!Array.isArray(contents) || contents.length === 0 || contents.length > MAX_TURNS) return null;
+  const out = [];
+  for (const turn of contents) {
+    if (!turn || typeof turn !== "object") return null;
+    const role = turn.role === "model" ? "model" : "user";
+    const parts = sanitizeParts(turn.parts);
+    if (!parts) return null;
+    out.push({ role, parts });
+  }
+  return out;
+}
+
+function sanitizeGenerationConfig(cfg) {
+  const out = { maxOutputTokens: 4096 };
+  if (!cfg || typeof cfg !== "object") return out;
+  const tokens = Number(cfg.maxOutputTokens);
+  if (Number.isFinite(tokens)) out.maxOutputTokens = Math.min(Math.max(Math.floor(tokens), 2048), 8192);
+  const t = Number(cfg.temperature);
+  if (Number.isFinite(t)) out.temperature = Math.min(Math.max(t, 0), 2);
+  const tp = Number(cfg.topP);
+  if (Number.isFinite(tp)) out.topP = Math.min(Math.max(tp, 0), 1);
+  const tk = Number(cfg.topK);
+  if (Number.isFinite(tk)) out.topK = Math.min(Math.max(Math.floor(tk), 1), 100);
+  return out;
+}
+
+async function postWithRetry(endpoint, apiKey, bodyObj, maxRetries = 2) {
   let lastRes = null;
   let lastData = null;
-
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     lastRes = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(bodyObj)
     });
     lastData = await lastRes.json().catch(() => ({}));
 
     const isTransient =
       lastRes.status === 503 ||
-      lastRes.status === 429 ||
       /high demand|temporar|overloaded/i.test(lastData?.error?.message || "");
 
     if (lastRes.ok || !isTransient || attempt === maxRetries) {
       return { res: lastRes, data: lastData };
     }
-
     await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
   }
-
   return { res: lastRes, data: lastData };
 }
 
+function safeUpstreamError(status, data) {
+  const raw = String(data?.error?.message || "").replace(/gemini|google|generativelanguage/gi, "AI").slice(0, 240);
+  return { error: { code: status, message: raw || "تعذّر الحصول على رد الآن، حاول مرة أخرى بعد لحظات." } };
+}
+
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method Not Allowed" });
   }
-
   if (!isAllowedOrigin(req)) {
     return res.status(403).json({ error: "Forbidden Origin" });
   }
-
   if (isRateLimited(req)) {
     return res.status(429).json({
       error: "تجاوزت الحد المسموح للطلبات مؤقتًا (20 طلبًا/دقيقة). يرجى الانتظار قليلًا والمحاولة مجددًا."
     });
   }
 
-  const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+  const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
   if (!GEMINI_API_KEY) {
-    return res.status(500).json({
-      error: "يرجى ضبط المتغير البيئي GEMINI_API_KEY في إعدادات Vercel."
-    });
+    return res.status(503).json({ error: "الخدمة غير مُهيّأة حاليًا. حاول لاحقًا." });
   }
 
   let body = req.body;
   if (typeof body === "string") {
-    if (body.length > 12 * 1024 * 1024) {
+    if (body.length > MAX_BODY_CHARS) {
       return res.status(413).json({ error: "حجم الطلب أكبر من الحد المسموح." });
     }
     try {
@@ -96,48 +160,36 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "تنسيق JSON غير صالح." });
     }
   }
+  if (!body || typeof body !== "object") {
+    return res.status(400).json({ error: "تنسيق الطلب غير صالح." });
+  }
 
-  const { contents, systemInstruction, system_instruction, generationConfig } = body || {};
-  if (!Array.isArray(contents) || contents.length === 0 || contents.length > 40) {
+  const contents = sanitizeContents(body.contents);
+  if (!contents) {
     return res.status(400).json({ error: "تنسيق المحادثة غير صالح." });
   }
 
-  const sanitizedBody = { contents };
-  const sysInstr = systemInstruction || system_instruction;
-  if (sysInstr && typeof sysInstr === "object") {
-    sanitizedBody.systemInstruction = sysInstr;
-  }
-  if (generationConfig && typeof generationConfig === "object") {
-    sanitizedBody.generationConfig = {
-      ...generationConfig,
-      maxOutputTokens: Math.min(Math.max(Number(generationConfig.maxOutputTokens) || 4096, 2048), 8192)
-    };
-  } else {
-    sanitizedBody.generationConfig = { maxOutputTokens: 4096 };
+  const sanitizedBody = { contents, generationConfig: sanitizeGenerationConfig(body.generationConfig) };
+  const sysInstr = body.systemInstruction || body.system_instruction;
+  if (sysInstr && typeof sysInstr === "object" && Array.isArray(sysInstr.parts)) {
+    const text = sysInstr.parts
+      .map((p) => (p && typeof p.text === "string" ? p.text : ""))
+      .join("\n")
+      .slice(0, MAX_SYSTEM_CHARS);
+    if (text) sanitizedBody.systemInstruction = { parts: [{ text }] };
   }
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-    let { res: apiRes, data } = await postWithRetry(endpoint, sanitizedBody, 2);
-    // إعادة محاولة واحدة تلقائياً إذا عاد الرد مقطوعاً مبكراً (عنوان فقط، نهاية ناقصة، أو MAX_TOKENS)
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+    let { res: apiRes, data } = await postWithRetry(endpoint, GEMINI_API_KEY, sanitizedBody, 1);
+
+    // إعادة محاولة واحدة فقط عندما يعود الرد فارغًا أو مقطوعًا بسبب حد الطول (لتوفير الرصيد المجاني)
     if (apiRes.ok) {
       const cand = data?.candidates?.[0];
       const outTxt = String(cand?.content?.parts?.[0]?.text || "").trim();
-      const lastLine = (outTxt.split(/\n/).pop() || "").trim();
       const finishReason = String(cand?.finishReason || "");
-      const looksCutOff =
-        outTxt.length > 0 && (
-          (outTxt.length < 300 && (
-            /^#{1,6}\s+/.test(lastLine) ||
-            /\*\*\s*$/.test(outTxt) ||
-            /[:\-،]\s*$/.test(outTxt) ||
-            /\sو$/.test(outTxt)
-          )) ||
-          (outTxt.length < 90 && /^#/.test(outTxt)) ||
-          (finishReason === "MAX_TOKENS" && outTxt.length < 600)
-        );
-      if (looksCutOff) {
-        const retry = await postWithRetry(endpoint, sanitizedBody, 1);
+      if (!outTxt || (finishReason === "MAX_TOKENS" && outTxt.length < 400)) {
+        const retry = await postWithRetry(endpoint, GEMINI_API_KEY, sanitizedBody, 0);
         const retryTxt = String(retry.data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
         if (retry.res.ok && retryTxt.length > outTxt.length) {
           apiRes = retry.res;
@@ -145,8 +197,12 @@ export default async function handler(req, res) {
         }
       }
     }
-    return res.status(apiRes.status).json(data);
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "خطأ غير متوقع في الخادم." });
+
+    if (!apiRes.ok) {
+      return res.status(apiRes.status).json(safeUpstreamError(apiRes.status, data));
+    }
+    return res.status(200).json(data);
+  } catch {
+    return res.status(502).json({ error: "تعذّر الاتصال بالخدمة، حاول مرة أخرى بعد لحظات." });
   }
 }

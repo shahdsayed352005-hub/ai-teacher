@@ -6,10 +6,9 @@ const RATE_MAX_REQ = 10;
 const rateBuckets = new Map();
 
 function getClientIp(req) {
-  const xff = req.headers?.["x-forwarded-for"];
-  if (typeof xff === "string" && xff.length > 0) {
-    return xff.split(",")[0].trim();
-  }
+  const h = req.headers || {};
+  const v = h["x-vercel-forwarded-for"] || h["x-real-ip"] || h["x-forwarded-for"];
+  if (typeof v === "string" && v.length > 0) return v.split(",")[0].trim().slice(0, 64);
   return req.socket?.remoteAddress || "unknown";
 }
 
@@ -29,7 +28,11 @@ function isRateLimited(req) {
 
 function isAllowedOrigin(req) {
   const origin = req.headers?.origin || "";
-  if (!origin) return true;
+  if (!origin) {
+    const site = req.headers?.["sec-fetch-site"];
+    if (site && site !== "same-origin" && site !== "none") return false;
+    return true;
+  }
   const host = req.headers?.host || "";
   try {
     const parsed = new URL(origin);
@@ -75,7 +78,9 @@ export default function handler(req, res) {
     return res.status(400).json({ error: "التقييم يجب أن يكون بين 1 و5." });
   }
 
-  const cleanComment = typeof comment === "string" ? comment.trim().slice(0, 500) : "";
+  const cleanComment = typeof comment === "string"
+    ? comment.replace(/[\u0000-\u001F\u007F<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 500)
+    : "";
   const entry = {
     rating: stars,
     comment: cleanComment,
@@ -88,6 +93,6 @@ export default function handler(req, res) {
     fs.writeFileSync(TMP_FILE, JSON.stringify(list.slice(-1000), null, 2), "utf-8");
   } catch {}
 
-  console.log(`[AI Teacher Rating] ${stars}/5${cleanComment ? ` | "${cleanComment}"` : ""}`);
+  console.log(`[AI Teacher Rating] ${stars}/5${cleanComment ? " | with comment" : ""}`);
   return res.status(200).json({ ok: true });
 }

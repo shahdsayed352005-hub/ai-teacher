@@ -325,3 +325,10 @@ html[dir="ltr"] #settingsSearchInput {
   padding-right: 0.75rem !important;
   padding-left: 2.5rem !important;
 }
+
+/* خط يدعم العربية والإنجليزية داخل محرر Canvas بدون مربعات */
+#canvasContentEditor {
+  font-family: 'Cairo', 'Fira Code', monospace;
+  direction: ltr;
+  text-align: left;
+}

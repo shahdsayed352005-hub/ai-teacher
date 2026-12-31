@@ -206,7 +206,7 @@ function buildLlmPayload(systemPrompt, history, retrievedDocs) {
 }
 
 // إعادة المحاولة التلقائية عند الضغط المؤقت (503 / 429)
-async function fetchWithRetry(url, options, maxRetries = 2) {
+async function fetchWithRetry(url, options, maxRetries = 1) {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const response = await fetch(url, options);
     if (response.ok) {
@@ -214,13 +214,14 @@ async function fetchWithRetry(url, options, maxRetries = 2) {
     }
     const errData = await response.json().catch(() => ({}));
     const errMsg = errData?.error?.message || errData?.error || `HTTP ${response.status}`;
-    const isTransient = response.status === 503 || response.status === 429 ||
-      /high demand|temporar|overloaded/i.test(String(errMsg));
+    // لا نعيد المحاولة عند 429 (حدّ الرصيد) كي لا نستهلك الحد المجاني أكثر
+    const isRetryable = response.status === 503 || /high demand|overloaded/i.test(String(errMsg));
+    const isBusy = isRetryable || response.status === 429;
 
-    if (!isTransient || attempt === maxRetries) {
+    if (!isRetryable || attempt === maxRetries) {
       const err = new Error(String(errMsg));
       err.status = response.status;
-      err.isTransient = isTransient;
+      err.isTransient = isBusy;
       throw err;
     }
 
@@ -358,7 +359,7 @@ function exportConversationAsMarkdown() {
 }
 
 function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(str == null ? "" : str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 
@@ -661,7 +662,9 @@ function formatBotMarkdown(text) {
     if (!/<svg[\s>]/i.test(safeSvg)) {
       return stash(`<pre class="my-2 p-3 rounded-xl bg-black text-sky-300 text-xs overflow-x-auto font-mono border border-zinc-800 text-left max-w-full" dir="ltr"><code class="block whitespace-pre">${rawSvg.trim()}</code></pre>`);
     }
-    return stash(`<div class="ai-svg-diagram my-3 p-3 rounded-2xl bg-slate-950 border border-indigo-500/30 overflow-x-auto max-w-full" dir="ltr">${safeSvg.trim()}</div>`);
+    let svgDoc = safeSvg.trim();
+    if (!/xmlns\s*=/.test(svgDoc)) svgDoc = svgDoc.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    return stash(`<div class="ai-svg-diagram my-3 p-3 rounded-2xl bg-slate-950 border border-indigo-500/30 overflow-x-auto max-w-full" dir="ltr"><img alt="رسم تخطيطي" style="max-width:100%;height:auto;display:block;margin:0 auto" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgDoc)}"></div>`);
   });
   // حماية الأكواد حتى لا تتحوّل الروابط بداخلها إلى <a>
   const codeFontStyle = "direction:ltr;text-align:left;unicode-bidi:isolate;font-family:ui-monospace,'Cascadia Code','Courier New','Cairo','Segoe UI',Tahoma,Arial,sans-serif;";
@@ -1570,7 +1573,7 @@ async function playNaturalTts(text, lang, onDone) {
         let srvMsg = "";
         try { const errJ = await res.json(); srvMsg = errJ?.error || ""; } catch {}
         window.__lastTtsError = `HTTP ${res.status}${srvMsg ? " — " + String(srvMsg).slice(0, 90) : ""}`;
-        if (attempt === 0 && [429, 502, 503, 504].includes(res.status)) {
+        if (attempt === 0 && [502, 503, 504].includes(res.status)) {
           await new Promise((r) => setTimeout(r, 450));
           continue;
         }
@@ -1620,6 +1623,16 @@ function showVoiceFallbackNotice(kind) {
   if (callState.voiceNoticeShown) return;
   callState.voiceNoticeShown = true;
   const isAr = (document.documentElement.lang || "ar").startsWith("ar");
+  if (kind === "error") {
+    createMessageBubble(
+      "bot",
+      isAr
+        ? "ملحوظة صغيرة: حصلت مشكلة مؤقتة في الصوت الطبيعي، فكمّلنا بالصوت العادي عشان المكالمة تفضل شغالة. ده طبيعي ومفيش أي عطل."
+        : "Quick note: the natural voice had a temporary issue, so we're continuing with the standard voice to keep your call going. Nothing is wrong.",
+      isAr ? "تنبيه الصوت" : "Voice Notice"
+    );
+    return;
+  }
   const daily = kind === "daily";
   createMessageBubble(
     "bot",
@@ -1728,15 +1741,17 @@ async function speakTextForCall(text, lang, onDone) {
   if (playedNatural) { bumpNaturalUsage(); return; }
 
   const lastErr = String(window.__lastTtsError || "");
-  if (lastErr.includes("HTTP 429") && "speechSynthesis" in window) {
-    const isRateLimitOnly = /يرجى الانتظار|rate|wait|per minute|retry/i.test(lastErr);
-    showVoiceFallbackNotice("quota");
+  const is429 = lastErr.includes("HTTP 429");
+  if ("speechSynthesis" in window) {
+    const isRateLimitOnly = is429 && /يرجى الانتظار|rate|wait|per minute|retry/i.test(lastErr);
+    showVoiceFallbackNotice(is429 ? "quota" : "error");
     callState.voiceEngine = "browser";
     await speakTextForCall(text, lang, onDone);
-    if (isRateLimitOnly) callState.voiceEngine = "natural";
+    callState.voiceEngine = (isRateLimitOnly || !is429) ? "natural" : "browser";
     return;
-  } else if (lastErr.includes("HTTP 429")) {
-    setCallVisual("idle", isAr ? "انتهى الحد المجاني مؤقتًا — اختاري من الرسالة في الدردشة" : "Free quota reached — choose an option in chat");
+  }
+  if (is429) {
+    setCallVisual("idle", isAr ? "انتهى الحد المجاني مؤقتًا" : "Free quota reached");
     postQuotaReachedVoiceChoice();
   } else {
     setCallVisual("idle", isAr
@@ -1761,9 +1776,17 @@ function startListeningCycle() {
   callState.recognition = rec;
   setCallVisual("listening", "جاري الاستماع إليك...");
 
+  let finished = false; // انتهت هذه الجلسة (نتيجة أو خطأ أو نهاية)
+  const restart = (ms) => setTimeout(() => {
+    if (callState.active && !callState.muted && !callState.processing && callState.recognition === rec) startListeningCycle();
+  }, ms);
+
   rec.onresult = async (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-    if (!transcript || !callState.active) return;
+    if (!transcript || !callState.active || finished) return;
+    finished = true;
+    callState.errStreak = 0;
+    callState.processing = true;
     const frame = captureCallFrame();
     el.callTranscript.textContent = `أنت: «${transcript}»${frame ? " (مع لقطة من الكاميرا)" : ""}`;
     callState.timerPaused = true;
@@ -1779,23 +1802,59 @@ function startListeningCycle() {
         transcript, callSystemPrompt, el.apiKeyInput.value,
         el.useProxyToggle.checked, frame
       );
+    } catch {
+      result = { reply: "حصلت مشكلة مؤقتة في الاتصال. جرّب تقولها مرة تانية.", sourceNote: "خطأ في الاتصال" };
     } finally {
       callState.timerPaused = false;
     }
     bubble.innerHTML = formatBotMarkdown(result.reply);
     metaEl.textContent = `${result.sourceNote} • ${frame ? "مكالمة فيديو" : "مكالمة صوتية"}`;
     el.callTranscript.textContent = result.reply.replace(/[*`#]/g, "").trim();
-    speakTextForCall(result.reply, el.callLangSelect.value, () => {
+
+    // لا نكرر الاستدعاء، ولا نترك المكالمة معلّقة لو لم ينتهِ الصوت أبدًا
+    let doneCalled = false;
+    const done = () => {
+      if (doneCalled) return;
+      doneCalled = true;
+      clearTimeout(watchdog);
       callState.timerPaused = false;
+      callState.processing = false;
       if (callState.active && !callState.muted) startListeningCycle();
-    });
+    };
+    const watchdog = setTimeout(done, 60000);
+    speakTextForCall(result.reply, el.callLangSelect.value, done);
   };
-  rec.onerror = () => {
-    if (callState.active && !callState.muted) {
-      setTimeout(() => { if (callState.active && !callState.muted) startListeningCycle(); }, 450);
+
+  rec.onerror = (e) => {
+    if (finished) return;
+    finished = true;
+    const code = (e && e.error) || "";
+    if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") {
+      callState.errStreak = 999;
+      setCallVisual("idle", "الميكروفون غير متاح");
+      el.callTranscript.textContent = "اسمح باستخدام الميكروفون من إعدادات المتصفح ثم ابدأ المكالمة من جديد.";
+      return;
     }
+    if (code === "aborted") return;
+    callState.errStreak = (callState.errStreak || 0) + 1;
+    if (callState.errStreak > 20) {
+      setCallVisual("idle", "لا أسمع صوتًا");
+      el.callTranscript.textContent = "لا أسمع صوتًا. اضغط زر الميكروفون مرتين لإعادة الاستماع أو ابدأ مكالمة جديدة.";
+      return;
+    }
+    restart(450);
   };
-  try { rec.start(); } catch {}
+
+  rec.onend = () => {
+    if (finished) return;
+    finished = true;
+    restart(300);
+  };
+
+  try { rec.start(); } catch {
+    callState.errStreak = (callState.errStreak || 0) + 1;
+    if (callState.errStreak <= 20) restart(800);
+  }
 }
 
 function updateCallTimerDisplay() {
@@ -1836,6 +1895,8 @@ function startVoiceCall(engine) {
   callState.seconds = 0;
   callState.voiceNoticeShown = false;
   callState.timerPaused = false;
+  callState.processing = false;
+  callState.errStreak = 0;
   callState.voiceEngine = engine ? (engine === "browser" ? "browser" : "natural") : (getSelectedTtsVoice() === "browser" ? "browser" : "natural");
   stopCallCamera();
   updateCallTimerDisplay();
@@ -1859,6 +1920,7 @@ function startVoiceCall(engine) {
 
 function endVoiceCall() {
   callState.active = false;
+  callState.processing = false;
   callState.timerPaused = false;
   clearInterval(callState.timerId);
   try { callState.recognition?.stop(); } catch {}
@@ -1887,7 +1949,7 @@ el.btnToggleMute.addEventListener("click", () => {
   } else {
     el.btnToggleMute.innerHTML = '<i data-lucide="mic" class="w-6 h-6"></i>';
     el.btnToggleMute.classList.remove("bg-amber-600", "text-white");
-    startListeningCycle();
+    if (!callState.processing) startListeningCycle();
   }
 });
 
@@ -2431,7 +2493,7 @@ function isPdfCreationRequest(text) {
     /(?:اعمل|اعملي|اصنع|انشئ|أنشئ|حول|حوّل|صدر|صدّر|جهز|جهّز|اكتب|سوي|ملخص|مذكرة|تقرير|ورقة|كـ|في\s*شكل|بصيغة|make|create|generate|export|convert|save|download|turn\s+into|as\s+a)/i.test(text);
 }
 
-async function handleSendMessage(text) {
+async function _handleSendMessageInner(text) {
   const message = text.trim();
   const attached = appState.pendingImage;
   if (!message && !attached) return;
@@ -2602,6 +2664,29 @@ async function handleSendMessage(text) {
       openCanvasWithContent(result.reply);
     }
     el.btnSend.querySelector("span").textContent = "إرسال";
+  }
+}
+
+async function handleSendMessage(text) {
+  if (appState.__sending) return;
+  appState.__sending = true;
+  try {
+    await _handleSendMessageInner(text);
+  } catch {
+    try {
+      el.btnSend.disabled = false;
+      const lbl = el.btnSend.querySelector("span");
+      if (lbl) lbl.textContent = "إرسال";
+      el.spectrumThinkingBar.classList.add("hidden");
+      el.spectrumInputShell.classList.remove("is-active");
+      el.chatMessages.querySelectorAll(".spectrum-text").forEach((n) => {
+        n.classList.remove("spectrum-text");
+        n.textContent = "حصلت مشكلة غير متوقعة. حاول إرسال رسالتك مرة أخرى.";
+      });
+      el.chatMessages.querySelectorAll('[data-streaming="1"]').forEach((n) => { n.dataset.streaming = "0"; });
+    } catch {}
+  } finally {
+    appState.__sending = false;
   }
 }
 
@@ -2831,7 +2916,7 @@ const TOOL_MODE_LABELS = {
 const TOOL_MODE_PROMPTS = {
   image_gen: "أنت في وضع إنشاء الصور المجاني: مهما كان وصف المستخدم قصيراً، ابدأ أول سطر حتماً بـ IMAGE_PROMPT: متبوعاً بوصف إنجليزي دقيق وواقعي للصورة المطلوبة (تصوير فوتوغرافي طبيعي واقعي ما لم يطلب المستخدم كرتون أو أنمي)، ثم اكتب في السطر الثاني جملة عربية قصيرة كاملة.",
   music: "أنت في وضع إنشاء الموسيقى: ساعد المستخدم في كتابة كلمات أغنية مميزة مع تحديد الأسلوب الموسيقي والإيقاع وتتابع الكوردات ووصف تفصيلي للحن والتوزيع الموسيقي. وضّح بلطف عند الحاجة أنك تقدّم النص والتأليف الموسيقي وليس ملف صوتي MP3.",
-  canvas: "أنت في وضع Canvas: قدّم الناتج جاهزًا للعرض في لوحة مستقلة (كود HTML/CSS/JS كامل في كتلة كود واحدة عند طلب تصميم أو برنامج، أو مقال منسق، أو شرائح عرض واضحة ومنظمة بعناوين).",
+  canvas: "أنت في وضع Canvas: إذا طلب المستخدم صفحة ويب أو تطبيقاً أو أداة تفاعلية (HTML/CSS/JS)، فأخرج كود HTML كاملاً ومستقلاً ومختصراً ومغلق الوسوم داخل كتلة ```html واحدة فقط بدون مقدمات طويلة أو شرح مطوّل قبل أو بعد الكود حتى يكتمل ويعمل فوراً في المعاينة الحية. أما المقالات أو الشرائح فنسّقها بعناوين واضحة.",
   deep_research: "أنت في وضع Deep Research: أعد تقريرًا بحثيًا عميقًا ومفصلًا ومنظمًا بعناوين واضحة: ملخص تنفيذي، المحاور الرئيسية بالتفصيل، مقارنات أو أمثلة عملية، وخلاصة وتوصيات.",
   guided_learning: "أنت في وضع التعلّم الموجّه: علّم المستخدم خطوة بخطوة بطريقة تفاعلية، اشرح كل فكرة ببساطة ثم اسأله سؤالًا قصيرًا للتحقق من فهمه قبل الانتقال للخطوة التالية بدل إعطاء الحل النهائي دفعة واحدة."
 };
@@ -3015,13 +3100,25 @@ function loadImageFileIntoAttachment(file) {
   reader.readAsDataURL(file);
 }
 
+function _extractCleanCanvasCode(rawText) {
+  const s = String(rawText || "");
+  const htmlClosed = s.match(/```(?:html|htm)\s*([\s\S]*?)```/i);
+  if (htmlClosed) return { content: htmlClosed[1].trim(), isHtmlFence: true };
+  const htmlOpen = s.match(/```(?:html|htm)\s*([\s\S]*)$/i);
+  if (htmlOpen) return { content: htmlOpen[1].replace(/```\s*$/, "").trim(), isHtmlFence: true };
+  const anyClosed = s.match(/```[\w-]*\s*([\s\S]*?)```/);
+  if (anyClosed) return { content: anyClosed[1].trim(), isHtmlFence: false };
+  const anyOpen = s.match(/```[\w-]*\s*([\s\S]*)$/);
+  if (anyOpen) return { content: anyOpen[1].replace(/```\s*$/, "").trim(), isHtmlFence: false };
+  return { content: s.trim(), isHtmlFence: false };
+}
+
 function openCanvasWithContent(rawText) {
   if (!toolsEl.cvModal || !toolsEl.cvEditor) return;
-  const htmlMatch = String(rawText || "").match(/```(?:html|htm)\s*([\s\S]*?)```/i);
-  const codeMatch = String(rawText || "").match(/```[\w-]*\s*([\s\S]*?)```/);
-  const content = htmlMatch ? htmlMatch[1].trim() : (codeMatch ? codeMatch[1].trim() : String(rawText || "").trim());
+  const { content, isHtmlFence } = _extractCleanCanvasCode(rawText);
   toolsEl.cvEditor.value = content;
-  if (htmlMatch && /<!doctype|<html|<body|<div|<h1/i.test(content)) {
+  const hasCompleteStyle = !/<style/i.test(content) || /<\/style>/i.test(content);
+  if (isHtmlFence && hasCompleteStyle && /<!doctype|<html|<body|<div|<h1/i.test(content)) {
     setCanvasTab("preview");
   } else {
     setCanvasTab("code");
@@ -3041,11 +3138,12 @@ function setCanvasTab(tab) {
   toolsEl.cvTabPreview?.classList.toggle("text-white", showPreview);
   toolsEl.cvTabPreview?.classList.toggle("bg-zinc-800", !showPreview);
   if (showPreview) {
-    const val = toolsEl.cvEditor.value;
+    const rawVal = toolsEl.cvEditor.value;
+    const { content: val } = _extractCleanCanvasCode(rawVal);
     const isHtml = /<!doctype|<html|<body|<div|<script|<style|<h[1-6]/i.test(val);
     toolsEl.cvPreview.srcdoc = isHtml
       ? val
-      : `<!doctype html><html dir="rtl" lang="ar"><body style="font-family:sans-serif;padding:24px;line-height:1.8;white-space:pre-wrap;background:#fff;color:#111;">${escapeHtml(val)}</body></html>`;
+      : `<!doctype html><html dir="rtl" lang="ar"><body style="font-family:'Cairo',system-ui,sans-serif;padding:24px;line-height:1.8;white-space:pre-wrap;background:#fff;color:#111;">${escapeHtml(val)}</body></html>`;
   }
 }
 
@@ -5752,7 +5850,7 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
       if (data?.session?.user) {
         await handleSignedIn(data.session.user, "تم إنشاء حسابك وتفعيل المزامنة بين الأجهزة ✅");
       } else {
-        _setCloudStatus("تم إنشاء الحساب ✅ — أوقف Confirm email في إعدادات Supabase ثم اضغط «دخول»، أو افتح رابط التأكيد في بريدك.");
+        _setCloudStatus("تم إنشاء الحساب ✅ — أرسلنا رسالة تأكيد إلى بريدك. افتح الرابط ثم ارجع واضغط «دخول».");
       }
     } catch (err) {
       _setCloudStatus(mapAuthError(err), true);
@@ -5769,6 +5867,25 @@ async function syncSavedChatsWithCloud(showFeedback = true) {
   });
 
   btnSync?.addEventListener("click", async () => { await syncSavedChatsWithCloud(true); await _syncUserData(true, true); });
+
+  const btnDelData = _cloudEl("btnCloudDeleteData");
+  btnDelData?.addEventListener("click", async () => {
+    if (!confirm("سيتم حذف نسخة بياناتك من السحابة نهائيًا (المحادثات المحفوظة والدفاتر والإعدادات) وتسجيل خروجك. بياناتك على هذا الجهاز تبقى كما هي. هل تريد المتابعة؟")) return;
+    try {
+      _setCloudStatus("جاري حذف بياناتك من السحابة...");
+      const sb = await _getSupabaseClient();
+      const { data: sess } = await sb.auth.getSession();
+      const uid = sess?.session?.user?.id;
+      if (!uid) throw new Error("no session");
+      const r1 = await sb.from("user_data").delete().eq("user_id", uid);
+      const r2 = await sb.from("saved_chats").delete().eq("user_id", uid);
+      if (r1.error || r2.error) throw (r1.error || r2.error);
+      btnOut?.click();
+      setTimeout(() => _setCloudStatus("تم حذف بياناتك من السحابة وتسجيل خروجك ✅"), 400);
+    } catch {
+      _setCloudStatus("تعذّر حذف البيانات الآن، حاول مرة أخرى.", true);
+    }
+  });
 
   btnOut?.addEventListener("click", async () => {
     try {
