@@ -2454,10 +2454,17 @@ async function handleSendMessage(text) {
     bubble.innerHTML = '<span class="spectrum-text font-bold">جاري التفكير بألوان الطيف...</span>';
 
     let effectivePrompt = el.systemPromptInput.value;
-    if (typeof getLearnedNotesPromptText === "function") {
+    const _memEnabled = (() => { try { return localStorage.getItem("ai_teacher_memory_enabled_v1") !== "0"; } catch { return true; } })();
+    if (_memEnabled && typeof getLearnedNotesPromptText === "function") {
       const learnedAddon = getLearnedNotesPromptText();
       if (learnedAddon) effectivePrompt += "\n\n" + learnedAddon;
     }
+    try {
+      const _customInstr = (localStorage.getItem("ai_teacher_custom_instructions_v1") || "").trim();
+      if (_customInstr) effectivePrompt += "\n\n[تعليمات المستخدم المخصّصة]: " + _customInstr;
+      const _aboutMe = _memEnabled ? (localStorage.getItem("ai_teacher_about_me_v1") || "").trim() : "";
+      if (_aboutMe) effectivePrompt += "\n\n[لمحة عن المستخدم لتخصيص الشرح]: " + _aboutMe;
+    } catch {}
     if (typeof TOOL_MODE_PROMPTS !== "undefined" && activeToolMode && TOOL_MODE_PROMPTS[activeToolMode]) {
       effectivePrompt += "\n\n" + TOOL_MODE_PROMPTS[activeToolMode];
     }
@@ -2538,6 +2545,11 @@ async function handleSendMessage(text) {
     el.spectrumInputShell.classList.remove("is-active");
     metaEl.textContent = result.sourceNote;
     el.btnSend.disabled = false;
+    try {
+      if (document.hidden && localStorage.getItem("ai_teacher_notify_reply_v1") === "1" && "Notification" in window && Notification.permission === "granted") {
+        new Notification("AI Teacher", { body: "اكتمل الرد في محادثتك ✅" });
+      }
+    } catch {}
     if (wantsPdf) {
       const headingEl = bubble.querySelector("h1, h2");
       const rawTitle = (headingEl?.textContent || "AI_Teacher_Guide").trim();
@@ -5806,7 +5818,7 @@ const _SYNC_LISTS = {
 };
 const _SYNC_VALUES = [
   "ai_teacher_speech_rate_v1", "ai_teacher_tts_voice_v1", "ai_teacher_theme_v1",
-  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1", "ai_teacher_streak_v1"
+  "ai_teacher_ui_lang_v1", "ai_teacher_voice_lang_v1", "ai_teacher_streak_v1", "ai_teacher_memory_enabled_v1", "ai_teacher_custom_instructions_v1", "ai_teacher_about_me_v1", "ai_teacher_notify_reply_v1"
 ];
 const _SYNC_ALL = Object.keys(_SYNC_LISTS).concat(_SYNC_VALUES);
 
@@ -6067,3 +6079,87 @@ document.getElementById("btnExportFullChatPdf")?.addEventListener("click", () =>
 });
 
 renderStudyStreakBadge();
+
+
+// ===== الذكاء المخصّص (ذاكرة + تعليمات مخصّصة + لمحة عنك + إشعار الرد) =====
+(function initPersonalIntelSettings() {
+  const MEM_KEY = "ai_teacher_memory_enabled_v1";
+  const INSTR_KEY = "ai_teacher_custom_instructions_v1";
+  const ABOUT_KEY = "ai_teacher_about_me_v1";
+  const NOTIFY_KEY = "ai_teacher_notify_reply_v1";
+
+  const toggleMem = document.getElementById("toggleMemoryEnabled");
+  const instrInput = document.getElementById("customInstructionsInput");
+  const aboutInput = document.getElementById("aboutMeInput");
+  const toggleNotify = document.getElementById("toggleNotifyReply");
+  const btnSave = document.getElementById("btnSavePersonalIntel");
+  const btnClear = document.getElementById("btnClearPersonalIntel");
+  const statusEl = document.getElementById("personalIntelStatus");
+
+  if (!toggleMem || !instrInput || !aboutInput || !btnSave) return;
+
+  function loadPersonalIntelUI() {
+    try {
+      toggleMem.checked = localStorage.getItem(MEM_KEY) !== "0";
+      instrInput.value = localStorage.getItem(INSTR_KEY) || "";
+      aboutInput.value = localStorage.getItem(ABOUT_KEY) || "";
+      if (toggleNotify) toggleNotify.checked = localStorage.getItem(NOTIFY_KEY) === "1";
+    } catch {}
+  }
+
+  function flashStatus(msg) {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.classList.remove("hidden");
+    clearTimeout(flashStatus._t);
+    flashStatus._t = setTimeout(() => statusEl.classList.add("hidden"), 2500);
+  }
+
+  toggleMem.addEventListener("change", () => {
+    try { localStorage.setItem(MEM_KEY, toggleMem.checked ? "1" : "0"); } catch {}
+    flashStatus(toggleMem.checked ? "الذاكرة مفعّلة ✅" : "الذاكرة متوقفة");
+  });
+
+  if (toggleNotify) {
+    toggleNotify.addEventListener("change", async () => {
+      if (toggleNotify.checked && "Notification" in window) {
+        if (Notification.permission === "default") {
+          try { await Notification.requestPermission(); } catch {}
+        }
+        if (Notification.permission !== "granted") {
+          toggleNotify.checked = false;
+          try { localStorage.setItem(NOTIFY_KEY, "0"); } catch {}
+          flashStatus("فعّل إذن الإشعارات في المتصفح");
+          return;
+        }
+      }
+      try { localStorage.setItem(NOTIFY_KEY, toggleNotify.checked ? "1" : "0"); } catch {}
+      flashStatus(toggleNotify.checked ? "الإشعارات مفعّلة ✅" : "الإشعارات متوقفة");
+    });
+  }
+
+  btnSave.addEventListener("click", () => {
+    try {
+      localStorage.setItem(MEM_KEY, toggleMem.checked ? "1" : "0");
+      localStorage.setItem(INSTR_KEY, instrInput.value.trim().slice(0, 600));
+      localStorage.setItem(ABOUT_KEY, aboutInput.value.trim().slice(0, 600));
+      if (toggleNotify) localStorage.setItem(NOTIFY_KEY, toggleNotify.checked ? "1" : "0");
+    } catch {}
+    flashStatus("تم الحفظ ✅");
+  });
+
+  if (btnClear) {
+    btnClear.addEventListener("click", () => {
+      instrInput.value = "";
+      aboutInput.value = "";
+      try {
+        localStorage.removeItem(INSTR_KEY);
+        localStorage.removeItem(ABOUT_KEY);
+      } catch {}
+      flashStatus("تم المسح");
+    });
+  }
+
+  loadPersonalIntelUI();
+  window.addEventListener("focus", loadPersonalIntelUI);
+})();
