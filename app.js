@@ -825,7 +825,7 @@ function formatBotMarkdown(text) {
 }
 
 async function streamTextIntoElement(targetEl, fullText) {
-  if (/```(?:quiz|flashcards|svg)\b/i.test(fullText) || (targetEl?.dataset?.instantRender === "1")) {
+  if (document.hidden || /```(?:quiz|flashcards|svg)\b/i.test(fullText) || (targetEl?.dataset?.instantRender === "1")) {
     targetEl.innerHTML = formatBotMarkdown(fullText);
     if (typeof hydrateInteractiveWidgets === "function") hydrateInteractiveWidgets(targetEl);
     el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
