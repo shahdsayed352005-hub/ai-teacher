@@ -544,7 +544,8 @@ function appendSearchLinksCard(bubble, rawMessage) {
     .replace(/[؟?!.,:؛()]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const finalQuery = (query || String(rawMessage || "").trim()).slice(0, 120);
+  const cleanFinal = query.replace(/^(?:عن|على|في|من|حول|بخصوص|إلى|الى|لـ|عن ال)\s+/i, "").trim();
+  const finalQuery = (cleanFinal || query || String(rawMessage || "").trim()).slice(0, 120);
   if (!finalQuery) return;
   const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(finalQuery)}`;
   const gUrl = `https://www.google.com/search?q=${encodeURIComponent(finalQuery)}`;
@@ -2613,7 +2614,9 @@ async function _handleSendMessageInner(text) {
     const wantsFlashcards = isFlashcardsRequest(message);
     const wantsImageGen = isImageGenRequest(message) || activeToolMode === "image_gen";
     const wantsSearchLinks = !wantsImageGen && isSearchLinksRequest(message);
-    effectivePrompt += "\n\n[أسلوب الشرح الشامل والمفصّل]: سواء كان الرد في الشات العادي أو في PDF، قدّم دائماً إجابة شاملة ومتكاملة بدون اختصار مخلّ أو تخطي مواضيع أساسية. إذا طلب المستخدم لغة برمجة كاملة أو منهجاً كاملاً، فغطِّ جميع المحاور الأساسية والمتقدمة بالتفصيل المنظم في وحدات/أقسام واضحة تشمل: (1) الشرح النظري العميق ولماذا الفكرة مهمة، (2) جداول مقارنة بصيغة Markdown عند الحاجة، (3) أمثلة كود كاملة وواضحة بتعليقات إنجليزية قصيرة يتبعها فوراً `> شرح الكود: ...` بالعربي خطوة بخطوة، (4) مربع `> مثال من الحياة الواقعية: ...`، (5) `> تدريب سريع: ...` مع الحل المختصر.";
+    if (!wantsImageGen) {
+      effectivePrompt += "\n\n[أسلوب الشرح الشامل والمفصّل]: سواء كان الرد في الشات العادي أو في PDF، قدّم دائماً إجابة شاملة ومتكاملة بدون اختصار مخلّ أو تخطي مواضيع أساسية. إذا طلب المستخدم لغة برمجة كاملة أو منهجاً كاملاً، فغطِّ جميع المحاور الأساسية والمتقدمة بالتفصيل المنظم في وحدات/أقسام واضحة تشمل: (1) الشرح النظري العميق ولماذا الفكرة مهمة، (2) جداول مقارنة بصيغة Markdown عند الحاجة، (3) أمثلة كود كاملة وواضحة بتعليقات إنجليزية قصيرة يتبعها فوراً `> شرح الكود: ...` بالعربي خطوة بخطوة، (4) مربع `> مثال من الحياة الواقعية: ...`، (5) `> تدريب سريع: ...` مع الحل المختصر.";
+    }
     if (wantsPdf || wantsDiagram) {
       effectivePrompt += "\n\n[قالب ملف PDF الاحترافي]: المستخدم يطلب ملف PDF. التطبيق يصدّر ردك مباشرة ككتاب PDF منسّق مع ترقيم صفحات، لذلك لا تقل أبداً إنك لا تستطيع إنشاء PDF، ولا تكتب أي مقدمات أو خاتمات دردشة (مثل أهلاً بك يا بطل أو هل تحتاج شيئاً آخر). ابدأ مباشرةً بعنوان نظيف بدون إيموجي بصيغة `# العنوان`، ثم أقسام `## 1. ...` تتضمن: شرحاً نظرياً عميقاً، جدول مقارنة بصيغة Markdown (`| العمود | العمود |`) عند الحاجة، أمثلة كود واضحة يتبعها مباشرةً `> شرح الكود: ...`، ومربع `> مثال من الحياة الواقعية: ...`، واختم بـ `> تدريب سريع: ...` مع الحل المختصر أو `> خاتمة: ...`.";
     }
@@ -2630,7 +2633,7 @@ async function _handleSendMessageInner(text) {
       effectivePrompt += "\n\nمهم جداً: المستخدم يطلب روابط أو فيديوهات أو مصادر. لا تخترع روابط قديمة أو وهمية! قدّم الشرح أو المصطلحات البحثية المناسبة فقط، وسيضيف التطبيق تلقائياً روابط بحث مباشرة وشغّالة من YouTube وGoogle أسفل ردك.";
     }
     if (wantsImageGen) {
-      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة جديدة مجاناً. لا تقل إنك لا تستطيع توليد الصور! ابدأ ردك حتماً في أول سطر بهذا التنسيق الدقيق (بالإنجليزية فقط وبدون علامات تنصيص أو نجمات): IMAGE_PROMPT: <detailed realistic English description of the exact requested subject, natural candid photography, real daylight, authentic textures, lifelike lighting, shot on DSLR 50mm lens, sharp focus, no text, no watermark>. ثم اكتب في السطر الثاني جملة عربية قصيرة كاملة تصف الصورة. (لا تغيّر إلى كرتون أو رسم إلا إذا طلب المستخدم ذلك صراحةً.)";
+      effectivePrompt += "\n\nمهم جداً: المستخدم يطلب توليد صورة جديدة مجاناً. لا تقل إنك لا تستطيع توليد الصور! ابدأ ردك حتماً في أول سطر بهذا التنسيق الدقيق (بالإنجليزية فقط وبدون علامات تنصيص أو نجمات): IMAGE_PROMPT: <detailed realistic English description of the exact requested subject, natural candid photography, real daylight, authentic textures, lifelike lighting, shot on DSLR 50mm lens, sharp focus, no text, no watermark>. ثم اكتب في السطر الثاني جملة عربية قصيرة واحدة فقط تصف الصورة — بدون جداول أو أكواد برمجية أو شرح مطوّل. (لا تغيّر إلى كرتون أو رسم إلا إذا طلب المستخدم ذلك صراحةً.)";
     }
     let finalMessage = message;
     if (pendingTextAttachments.length > 0) {
