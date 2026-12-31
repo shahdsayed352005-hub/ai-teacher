@@ -6343,14 +6343,20 @@ renderStudyStreakBadge();
 
   if (toggleNotify) {
     toggleNotify.addEventListener("change", async () => {
-      if (toggleNotify.checked && "Notification" in window) {
+      if (toggleNotify.checked) {
+        if (!("Notification" in window)) {
+          toggleNotify.checked = false;
+          try { localStorage.setItem(NOTIFY_KEY, "0"); } catch {}
+          flashStatus("المتصفح الحالي لا يدعم الإشعارات");
+          return;
+        }
         if (Notification.permission === "default") {
           try { await Notification.requestPermission(); } catch {}
         }
         if (Notification.permission !== "granted") {
           toggleNotify.checked = false;
           try { localStorage.setItem(NOTIFY_KEY, "0"); } catch {}
-          flashStatus("فعّل إذن الإشعارات في المتصفح");
+          flashStatus("فعّل إذن الإشعارات من إعدادات المتصفح أولاً");
           return;
         }
       }
@@ -6390,15 +6396,36 @@ renderStudyStreakBadge();
 
 window.__aiTeacherNotify = async function (title, body) {
   try {
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
-    const opts = { body: String(body || ""), icon: "assets/icon-192.png", badge: "assets/icon-192.png" };
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    const t = String(title || "AI Teacher");
+    const opts = {
+      body: String(body || ""),
+      icon: "/assets/icon-192.png",
+      badge: "/assets/icon-192.png",
+      tag: "ai-teacher-reply-" + Date.now(),
+      renotify: true
+    };
     if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.ready;
-      if (reg && typeof reg.showNotification === "function") {
-        await reg.showNotification(String(title || "AI Teacher"), opts);
-        return;
-      }
+      try {
+        let reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) {
+          reg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((resolve) => setTimeout(() => resolve(null), 2000))
+          ]);
+        }
+        if (reg && typeof reg.showNotification === "function") {
+          await reg.showNotification(t, opts);
+          return true;
+        }
+      } catch {}
     }
-    new Notification(String(title || "AI Teacher"), opts);
-  } catch {}
+    try {
+      new Notification(t, { body: opts.body, icon: opts.icon, tag: opts.tag });
+      return true;
+    } catch {}
+    return false;
+  } catch {
+    return false;
+  }
 };
