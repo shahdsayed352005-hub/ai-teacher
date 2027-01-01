@@ -1802,22 +1802,41 @@ async function speakTextForCall(text, lang, onDone) {
   const isAr = (document.documentElement.lang || "ar").startsWith("ar");
   // يعمل صوت المتصفح الافتراضي مجانًا بلا حدود (كافتراضي أو بعد حد 25 رد يوميًا / HTTP 429)
   if (callState.voiceEngine === "browser" && "speechSynthesis" in window) {
-    const chunks = splitIntoSpeechChunks(clean)
-      .map((c) => _stripEmojisForSpeech(c))
-      .filter((c) => c && c.length > 0);
-    if (!chunks.length) { if (onDone) onDone(); return; }
-    const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
-    const speechLang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
+    const cleanSpeech = _stripEmojisForSpeech(clean.replace(/https?:\/\/\S+/g, "")).slice(0, 3000);
+    if (!cleanSpeech) { if (onDone) onDone(); return; }
+    const targetLang = /[\u0600-\u06FF]/.test(cleanSpeech) ? "ar-SA" : (lang === "ar-001" ? "ar-SA" : (lang || "en-US"));
+    const sentences = cleanSpeech.match(/[^.!?؟۔]+[.!?؟۔]?/g) || [cleanSpeech];
+    const chunks = [];
+    let cur = "";
+    for (const sn of sentences) {
+      if ((cur + sn).length > 180 && cur) { chunks.push(cur.trim()); cur = sn; } else cur += sn;
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    const validChunks = chunks.filter((c) => c && c.length > 0);
+    if (!validChunks.length) { if (onDone) onDone(); return; }
+
+    const voices = (window.speechSynthesis.getVoices && window.speechSynthesis.getVoices()) || [];
+    const voice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(targetLang.slice(0, 2))) || null;
+    // إذا كانت اللغة عربية والجهاز لا يحتوي على صوت عربي محلي، نحوّل تلقائيًا للصوت الطبيعي
+    if (targetLang.startsWith("ar") && !voice && getNaturalUsageToday() < NATURAL_DAILY_CAP) {
+      setCallVisual("thinking", isAr ? "جاري تجهيز الصوت العربي..." : "Preparing Arabic voice...");
+      let ok = false;
+      try { ok = await playNaturalTts(cleanSpeech, lang || "ar-EG", onDone); } catch {}
+      if (ok) { bumpNaturalUsage(); return; }
+    }
+    const rawRate = parseFloat(localStorage.getItem("ai_teacher_speech_rate_v1"));
+    const rate = Number.isFinite(rawRate) && rawRate >= 0.5 && rawRate <= 2 ? rawRate : 1;
+
     let idx = 0;
     let chunkTimer = null;
     setCallVisual("speaking", isAr ? "يتحدث بالصوت الافتراضي..." : "Speaking (default voice)...");
     const speakNext = () => {
       clearTimeout(chunkTimer);
-      if (!callState.active || idx >= chunks.length) {
+      if (!callState.active || idx >= validChunks.length) {
         if (onDone) onDone();
         return;
       }
-      const part = chunks[idx++];
+      const part = validChunks[idx++];
       let advanced = false;
       const advance = () => {
         if (advanced) return;
@@ -1825,45 +1844,22 @@ async function speakTextForCall(text, lang, onDone) {
         clearTimeout(chunkTimer);
         speakNext();
       };
-      const makeUtter = (useVoice) => {
-        const u = new SpeechSynthesisUtterance(part);
-        u.lang = useVoice && voice?.lang ? voice.lang : (lang === "ar-001" ? "ar-SA" : lang);
-        if (useVoice && voice) u.voice = voice;
-        u.volume = 1;
-        u.rate = getSpeechRate();
-        return u;
-      };
-      let retriedPlain = false;
-      const runUtter = (useVoice) => {
-        const utter = makeUtter(useVoice);
-        utter.onend = advance;
-        utter.onerror = () => {
-          if (useVoice && voice && !retriedPlain && callState.active) {
-            retriedPlain = true;
-            try { window.speechSynthesis.cancel(); } catch {}
-            setTimeout(() => runUtter(false), 60);
-            return;
-          }
-          advance();
-        };
-        try {
-          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-          window.speechSynthesis.speak(utter);
-        } catch {
-          if (useVoice && voice && !retriedPlain) {
-            retriedPlain = true;
-            runUtter(false);
-          } else {
-            advance();
-          }
-        }
-      };
-      // حماية من تعليق صوت المتصفح وعدم إطلاق onend على أندرويد/كروم
-      chunkTimer = setTimeout(advance, Math.max(5000, part.length * 140));
-      runUtter(Boolean(voice));
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = targetLang;
+      if (voice) u.voice = voice;
+      u.volume = 1;
+      u.rate = rate;
+      u.onend = advance;
+      u.onerror = advance;
+      chunkTimer = setTimeout(advance, Math.max(6000, part.length * 160));
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        window.speechSynthesis.speak(u);
+      } catch {
+        advance();
+      }
     };
-    // مهلة قصيرة بعد cancel() حتى لا يسقط أول جملة في كروم/أندرويد
-    setTimeout(() => { if (callState.active) speakNext(); else if (onDone) onDone(); }, 60);
+    speakNext();
     return;
   }
 
@@ -2036,11 +2032,8 @@ function startVoiceCall(engine) {
   unlockSharedAudio();
   try {
     if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
       window.speechSynthesis.getVoices();
-      const warm = new SpeechSynthesisUtterance(" ");
-      warm.volume = 0;
-      warm.rate = 2;
-      window.speechSynthesis.speak(warm);
     }
   } catch {}
   if (appState.mode !== "llm") toggleRulesMode(false);
@@ -2550,6 +2543,7 @@ function _resetListenBtn(btn) {
 }
 function _stopReadAloud() {
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {}
+  try { if (typeof stopNaturalTts === "function") stopNaturalTts(); } catch {}
   if (_readingBtn) { _resetListenBtn(_readingBtn); _readingBtn = null; }
 }
 function _stripEmojisForSpeech(str) {
@@ -2583,6 +2577,13 @@ function readAloudReply(bubble, btn) {
   btn.classList.remove("text-zinc-400", "border-zinc-800/80", "bg-zinc-900/70");
   btn.classList.add("text-sky-400", "border-sky-500/40", "bg-sky-950/40");
   if (window.lucide) window.lucide.createIcons();
+  // إذا كان الرد عربيًا والجهاز لا يحتوي على حزمة صوت عربي، نستخدم الصوت الطبيعي تلقائيًا
+  if (lang.startsWith("ar") && !voice && typeof playNaturalTts === "function") {
+    playNaturalTts(clean.slice(0, 550), "ar-EG", () => { if (_readingBtn === btn) _stopReadAloud(); })
+      .then((ok) => { if (!ok && _readingBtn === btn) _stopReadAloud(); })
+      .catch(() => { if (_readingBtn === btn) _stopReadAloud(); });
+    return;
+  }
   let idx = 0;
   const next = () => {
     if (_readingBtn !== btn) return;            // تم الإيقاف
