@@ -1506,7 +1506,9 @@ function pickBestVoice(targetLang) {
     if (vl === langLower) score += 100;
     else if (vl.startsWith(baseLang)) score += 60;
     else return -1;
-    if (/natural|neural|google|microsoft|online|enhanced|premium/.test(vn)) score += 25;
+    if (v.localService) score += 30;
+    if (/natural|neural|enhanced|premium/.test(vn)) score += 10;
+    if (/online/.test(vn) && !v.localService) score -= 15;
     if (/ar-eg|egypt|shakir|salma/.test(vl + " " + vn) && langLower === "ar-eg") score += 20;
     if (/ar-sa|saudi|hamed|zariyah/.test(vl + " " + vn) && langLower === "ar-sa") score += 20;
     return score;
@@ -1823,20 +1825,42 @@ async function speakTextForCall(text, lang, onDone) {
         clearTimeout(chunkTimer);
         speakNext();
       };
-      const utter = new SpeechSynthesisUtterance(part);
-      utter.lang = speechLang;
-      if (voice) utter.voice = voice;
-      utter.rate = getSpeechRate();
-      utter.onend = advance;
-      utter.onerror = advance;
+      const makeUtter = (useVoice) => {
+        const u = new SpeechSynthesisUtterance(part);
+        u.lang = useVoice && voice?.lang ? voice.lang : (lang === "ar-001" ? "ar-SA" : lang);
+        if (useVoice && voice) u.voice = voice;
+        u.volume = 1;
+        u.rate = getSpeechRate();
+        return u;
+      };
+      let retriedPlain = false;
+      const runUtter = (useVoice) => {
+        const utter = makeUtter(useVoice);
+        utter.onend = advance;
+        utter.onerror = () => {
+          if (useVoice && voice && !retriedPlain && callState.active) {
+            retriedPlain = true;
+            try { window.speechSynthesis.cancel(); } catch {}
+            setTimeout(() => runUtter(false), 60);
+            return;
+          }
+          advance();
+        };
+        try {
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+          window.speechSynthesis.speak(utter);
+        } catch {
+          if (useVoice && voice && !retriedPlain) {
+            retriedPlain = true;
+            runUtter(false);
+          } else {
+            advance();
+          }
+        }
+      };
       // حماية من تعليق صوت المتصفح وعدم إطلاق onend على أندرويد/كروم
       chunkTimer = setTimeout(advance, Math.max(5000, part.length * 140));
-      try {
-        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-        window.speechSynthesis.speak(utter);
-      } catch {
-        advance();
-      }
+      runUtter(Boolean(voice));
     };
     // مهلة قصيرة بعد cancel() حتى لا يسقط أول جملة في كروم/أندرويد
     setTimeout(() => { if (callState.active) speakNext(); else if (onDone) onDone(); }, 60);
@@ -2010,6 +2034,15 @@ function postCallEndedChoiceMessage() {
 
 function startVoiceCall(engine) {
   unlockSharedAudio();
+  try {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      const warm = new SpeechSynthesisUtterance(" ");
+      warm.volume = 0;
+      warm.rate = 2;
+      window.speechSynthesis.speak(warm);
+    }
+  } catch {}
   if (appState.mode !== "llm") toggleRulesMode(false);
   callState.active = true;
   callState.muted = false;
