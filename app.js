@@ -293,7 +293,7 @@ async function callLanguageModel(userMessage, systemPrompt, apiKey, useProxy, im
   } else {
     await new Promise(r => setTimeout(r, 300));
     replyText = simulateLlmResponse(userMessage, systemPrompt, appState.conversationHistory, retrievedDocs, imageAttachment);
-    sourceNote = imageAttachment ? "محاكاة" : "محاكاة محلية";
+    sourceNote = imageAttachment ? "محاكاة" : "وضع تجريبي (بدون اتصال)";
   }
 
   if (hadError) {
@@ -2477,6 +2477,106 @@ function exportBubbleAsPdf(bubbleEl, title = "AI Teacher") {
   }, 350);
 }
 
+// ===== أدوات الرد: استمع + احفظ في الدفتر + أسئلة المتابعة السريعة =====
+function _replyPlainText(bubble) {
+  const c = bubble.cloneNode(true);
+  c.querySelectorAll("pre, code, svg, img, button, iframe, input, textarea, select").forEach((n) => n.remove());
+  return String(c.innerText || c.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+let _readingBtn = null;
+function _resetListenBtn(btn) {
+  if (!btn) return;
+  btn.innerHTML = '<i data-lucide="volume-2" class="w-3.5 h-3.5"></i><span>استمع</span>';
+  btn.title = "استمع لهذا الرد";
+  btn.classList.remove("text-sky-400", "border-sky-500/40", "bg-sky-950/40");
+  btn.classList.add("text-zinc-400", "border-zinc-800/80", "bg-zinc-900/70");
+  if (window.lucide) window.lucide.createIcons();
+}
+function _stopReadAloud() {
+  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {}
+  if (_readingBtn) { _resetListenBtn(_readingBtn); _readingBtn = null; }
+}
+function readAloudReply(bubble, btn) {
+  if (!("speechSynthesis" in window)) return;
+  if (_readingBtn === btn) { _stopReadAloud(); return; }
+  _stopReadAloud();
+  const clean = _replyPlainText(bubble).replace(/https?:\/\/\S+/g, "").slice(0, 3000);
+  if (!clean) return;
+  const lang = /[\u0600-\u06FF]/.test(clean) ? "ar-SA" : "en-US";
+  // نقسّم النص إلى مقاطع قصيرة لأن بعض المتصفحات توقف القراءة الطويلة
+  const sentences = clean.match(/[^.!?؟۔]+[.!?؟۔]?/g) || [clean];
+  const chunks = []; let cur = "";
+  for (const sn of sentences) {
+    if ((cur + sn).length > 180 && cur) { chunks.push(cur.trim()); cur = sn; } else cur += sn;
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  const voices = (window.speechSynthesis.getVoices && window.speechSynthesis.getVoices()) || [];
+  const voice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+  _readingBtn = btn;
+  btn.innerHTML = '<i data-lucide="square" class="w-3.5 h-3.5"></i><span>إيقاف</span>';
+  btn.title = "إيقاف القراءة";
+  btn.classList.remove("text-zinc-400", "border-zinc-800/80", "bg-zinc-900/70");
+  btn.classList.add("text-sky-400", "border-sky-500/40", "bg-sky-950/40");
+  if (window.lucide) window.lucide.createIcons();
+  let idx = 0;
+  const next = () => {
+    if (_readingBtn !== btn) return;            // تم الإيقاف
+    if (idx >= chunks.length) { _stopReadAloud(); return; }
+    const u = new SpeechSynthesisUtterance(chunks[idx++]);
+    u.lang = lang; if (voice) u.voice = voice;
+    try { const r = parseFloat(localStorage.getItem("ai_teacher_speech_rate_v1")); if (r >= 0.5 && r <= 2) u.rate = r; } catch {}
+    u.onend = next; u.onerror = () => { if (_readingBtn === btn) _stopReadAloud(); };
+    window.speechSynthesis.speak(u);
+  };
+  next();
+}
+
+document.getElementById("btnClearChat")?.addEventListener("click", _stopReadAloud);
+
+function saveReplyToNotebook(bubble, btn) {
+  const text = _replyPlainText(bubble);
+  if (!text) return;
+  const list = readNotebooks();
+  const body = text.slice(0, 4000);
+  if (!(list[0] && list[0].body === body)) {
+    const title = text.slice(0, 40).replace(/[*#_`>]/g, "").trim() || "ملاحظة من المعلّم";
+    list.unshift({ title, body, createdAt: new Date().toISOString() });
+    saveNotebooks(list);
+    try { renderNotebooks(); } catch {}
+  }
+  btn.innerHTML = '<i data-lucide="check" class="w-3 h-3 text-emerald-400"></i><span class="text-emerald-400">تم الحفظ</span>';
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function clearFollowUpChips() {
+  const old = document.getElementById("followUpChips");
+  if (old) old.remove();
+}
+function showFollowUpChips() {
+  clearFollowUpChips();
+  const last = el.chatMessages.lastElementChild;
+  if (!last || !last.classList.contains("items-end")) return;   // آخر رسالة من المعلّم فقط
+  const bubble = last.querySelector(".rounded-3xl");
+  if (!bubble || bubble.querySelector("button, input, iframe, img")) return;
+  if (_replyPlainText(bubble).length < 80) return;
+  const row = document.createElement("div");
+  row.id = "followUpChips";
+  row.className = "flex flex-wrap gap-2 justify-end px-10 mt-2";
+  [["بسّطها أكثر", "بسّط الشرح السابق أكثر بأسلوب بسيط ومختصر."],
+   ["أعطني مثالًا", "أعطني مثالًا عمليًا على ما شرحته."],
+   ["اختبرني", "اعمل لي اختبارًا قصيرًا من 3 أسئلة على ما شرحته."]].forEach(([label, prompt]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "text-[12px] px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-indigo-950 border border-zinc-700 hover:border-indigo-500 text-zinc-300 hover:text-indigo-200 transition-colors";
+    b.textContent = label;
+    b.addEventListener("click", () => { clearFollowUpChips(); handleSendMessage(prompt); });
+    row.appendChild(b);
+  });
+  el.chatMessages.appendChild(row);
+  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+}
+
 function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl = null) {
   if (el.welcomeHero) el.welcomeHero.classList.add("hidden");
 
@@ -2522,6 +2622,19 @@ function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl =
     }
   }
 
+  if (!isUser) {
+    const topListenRow = document.createElement("div");
+    topListenRow.className = "flex items-center justify-end gap-1.5 mb-1.5 px-10";
+    const topListenBtn = document.createElement("button");
+    topListenBtn.type = "button";
+    topListenBtn.className = "text-[11px] text-zinc-400 hover:text-sky-400 bg-zinc-900/70 hover:bg-sky-950/40 border border-zinc-800/80 hover:border-sky-500/40 px-2 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors";
+    topListenBtn.title = "استمع لهذا الرد";
+    topListenBtn.innerHTML = '<i data-lucide="volume-2" class="w-3.5 h-3.5"></i><span>استمع</span>';
+    topListenBtn.addEventListener("click", () => readAloudReply(bubble, topListenBtn));
+    topListenRow.appendChild(topListenBtn);
+    wrapper.appendChild(topListenRow);
+  }
+
   row.appendChild(avatar);
   row.appendChild(bubble);
   wrapper.appendChild(row);
@@ -2554,6 +2667,14 @@ function createMessageBubble(sender, initialText = "", meta = "", imageDataUrl =
       exportBubbleAsPdf(bubble, "AI Teacher");
     });
     footerRow.appendChild(pdfBtn);
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "text-[11px] text-zinc-500 hover:text-amber-400 inline-flex items-center gap-1 transition-colors";
+    saveBtn.title = "احفظ هذا الرد في دفتر الملاحظات";
+    saveBtn.innerHTML = '<i data-lucide="bookmark-plus" class="w-3 h-3"></i><span>احفظ</span>';
+    saveBtn.addEventListener("click", () => saveReplyToNotebook(bubble, saveBtn));
+    footerRow.appendChild(saveBtn);
   }
 
   wrapper.appendChild(footerRow);
@@ -2573,7 +2694,7 @@ function updateApiBadge() {
     el.apiKeyInput.disabled = false;
     el.apiKeyInput.classList.remove("hidden");
     const hasKey = el.apiKeyInput.value.trim().length > 10;
-    el.apiModeLabel.textContent = hasKey ? "اتصال حقيقي" : "محاكاة محلية";
+    el.apiModeLabel.textContent = hasKey ? "اتصال حقيقي" : "وضع تجريبي (بدون اتصال)";
     el.apiModeLabel.className = hasKey
       ? "text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800/60 font-semibold"
       : "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold";
@@ -2778,8 +2899,10 @@ async function _handleSendMessageInner(text) {
 async function handleSendMessage(text) {
   if (appState.__sending) return;
   appState.__sending = true;
+  clearFollowUpChips();
   try {
     await _handleSendMessageInner(text);
+    try { showFollowUpChips(); } catch {}
   } catch {
     try {
       el.btnSend.disabled = false;
@@ -6478,3 +6601,53 @@ window.__aiTeacherNotify = async function (title, body) {
     return false;
   }
 };
+
+// ===== تثبيت التطبيق + مشاركته + تنبيه عدم الاتصال =====
+(function appExtras() {
+  const btnInstall = document.getElementById("btnInstallApp");
+  const btnShare = document.getElementById("btnShareApp");
+  const banner = document.getElementById("offlineBanner");
+  let deferredInstall = null;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    btnInstall?.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstall = null;
+    btnInstall?.classList.add("hidden");
+  });
+  btnInstall?.addEventListener("click", async () => {
+    if (!deferredInstall) return;
+    try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch {}
+    deferredInstall = null;
+    btnInstall.classList.add("hidden");
+  });
+
+  const shareLabel = btnShare ? btnShare.textContent : "";
+  const flash = (msg) => {
+    if (!btnShare) return;
+    btnShare.textContent = msg;
+    setTimeout(() => { btnShare.textContent = shareLabel; }, 2200);
+  };
+  btnShare?.addEventListener("click", async () => {
+    const data = {
+      title: "AI Teacher — معلّمك الذكي",
+      text: "معلّم ذكي مجاني بالعربي: شرح وبرمجة وتحليل صور ومكالمات صوتية.",
+      url: location.origin + "/"
+    };
+    try {
+      if (navigator.share) { await navigator.share(data); return; }
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
+    try { await navigator.clipboard.writeText(data.url); flash("تم نسخ رابط التطبيق ✅"); }
+    catch { flash(data.url); }
+  });
+
+  const updateOnline = () => banner?.classList.toggle("hidden", navigator.onLine);
+  window.addEventListener("online", updateOnline);
+  window.addEventListener("offline", updateOnline);
+  updateOnline();
+})();
