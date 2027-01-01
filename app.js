@@ -1810,7 +1810,7 @@ async function speakTextForCall(text, lang, onDone) {
         if (onDone) onDone();
         return;
       }
-      const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+      const utter = new SpeechSynthesisUtterance(_stripEmojisForSpeech(chunks[idx++]));
       utter.lang = speechLang;
       if (voice) utter.voice = voice;
       utter.rate = getSpeechRate();
@@ -2497,11 +2497,20 @@ function _stopReadAloud() {
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {}
   if (_readingBtn) { _resetListenBtn(_readingBtn); _readingBtn = null; }
 }
+function _stripEmojisForSpeech(str) {
+  return String(str || "")
+    .replace(/\p{Extended_Pictographic}/gu, " ")
+    .replace(/[\u200D\uFE0E\uFE0F\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]/gu, "")
+    .replace(/[✓✔☑✗✘★☆•●○◆◇▶►■□]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function readAloudReply(bubble, btn) {
   if (!("speechSynthesis" in window)) return;
   if (_readingBtn === btn) { _stopReadAloud(); return; }
   _stopReadAloud();
-  const clean = _replyPlainText(bubble).replace(/https?:\/\/\S+/g, "").slice(0, 3000);
+  const clean = _stripEmojisForSpeech(_replyPlainText(bubble).replace(/https?:\/\/\S+/g, "")).slice(0, 3000);
   if (!clean) return;
   const lang = /[\u0600-\u06FF]/.test(clean) ? "ar-SA" : "en-US";
   // نقسّم النص إلى مقاطع قصيرة لأن بعض المتصفحات توقف القراءة الطويلة
