@@ -6349,7 +6349,14 @@ renderStudyStreakBadge();
       toggleMem.checked = localStorage.getItem(MEM_KEY) !== "0";
       instrInput.value = localStorage.getItem(INSTR_KEY) || "";
       aboutInput.value = localStorage.getItem(ABOUT_KEY) || "";
-      if (toggleNotify) toggleNotify.checked = localStorage.getItem(NOTIFY_KEY) === "1";
+      if (toggleNotify) {
+        toggleNotify.checked = localStorage.getItem(NOTIFY_KEY) === "1";
+        // لو الإذن اتسحب من المتصفح لاحقًا نوقف الخيار حتى لا يظهر "مفعّل" وهو لا يعمل
+        if (toggleNotify.checked && (!("Notification" in window) || Notification.permission !== "granted")) {
+          toggleNotify.checked = false;
+          localStorage.setItem(NOTIFY_KEY, "0");
+        }
+      }
     } catch {}
   }
 
@@ -6427,7 +6434,7 @@ window.__aiTeacherNotify = async function (title, body) {
       body: String(body || ""),
       icon: "/assets/icon-192.png",
       badge: "/assets/icon-192.png",
-      tag: "ai-teacher-reply-" + Date.now(),
+      tag: "ai-teacher-reply",
       renotify: true
     };
     if ("serviceWorker" in navigator) {

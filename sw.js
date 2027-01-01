@@ -1,5 +1,5 @@
 // AI Teacher — Service Worker (PWA & Microsoft Store Ready)
-const CACHE_NAME = "ai-teacher-shell-v3.14";
+const CACHE_NAME = "ai-teacher-shell-v3.16";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

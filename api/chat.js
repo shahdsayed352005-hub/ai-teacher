@@ -89,10 +89,9 @@ function sanitizeContents(contents) {
 }
 
 function sanitizeGenerationConfig(cfg) {
-  const out = { maxOutputTokens: 4096 };
+  // سقف الطول دائمًا الأعلى: هو حدّ أقصى فقط ولا يجعل الردود أطول، لكنه يمنع القطع بسبب الطول
+  const out = { maxOutputTokens: 8192 };
   if (!cfg || typeof cfg !== "object") return out;
-  const tokens = Number(cfg.maxOutputTokens);
-  if (Number.isFinite(tokens)) out.maxOutputTokens = Math.min(Math.max(Math.floor(tokens), 2048), 8192);
   const t = Number(cfg.temperature);
   if (Number.isFinite(t)) out.temperature = Math.min(Math.max(t, 0), 2);
   const tp = Number(cfg.topP);
@@ -131,6 +130,7 @@ function safeUpstreamError(status, data) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method Not Allowed" });
@@ -185,8 +185,12 @@ export default async function handler(req, res) {
 
     // إعادة محاولة واحدة فقط عندما يعود الرد فارغًا أو مقطوعًا بسبب حد الطول (لتوفير الرصيد المجاني)
     if (apiRes.ok) {
+      const extractText = (candObj) =>
+        Array.isArray(candObj?.content?.parts)
+          ? candObj.content.parts.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("").trim()
+          : "";
       const cand = data?.candidates?.[0];
-      const outTxt = String(cand?.content?.parts?.[0]?.text || "").trim();
+      const outTxt = extractText(cand);
       const finishReason = String(cand?.finishReason || "");
       const isBroken = (t, fr) => {
         if (!t) return true;
@@ -196,19 +200,45 @@ export default async function handler(req, res) {
         if (/<style/i.test(t) && !/<\/style>/i.test(t)) return true;
         if (t.length < 90 && /^#/.test(t)) return true;
         if (t.length < 450 && /(\*\*|[:：\-–—،,;]|\s+(?:و|في|على|من|عن|أن|ان|إلى|الى))$/.test(t)) return true;
+        if (t.length >= 18 && t.length < 220 && !/^IMAGE_PROMPT:/i.test(t) && !/[.!?؟»"')\]}`\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u.test(t)) return true;
         return false;
       };
-      if (isBroken(outTxt, finishReason)) {
-        const retryBody = finishReason === "MAX_TOKENS"
-          ? { ...sanitizedBody, generationConfig: { ...sanitizedBody.generationConfig, maxOutputTokens: 8192 } }
-          : sanitizedBody;
-        const retry = await postWithRetry(endpoint, GEMINI_API_KEY, retryBody, 0);
-        const rCand = retry.data?.candidates?.[0];
-        const retryTxt = String(rCand?.content?.parts?.[0]?.text || "").trim();
-        const retryFr = String(rCand?.finishReason || "");
-        if (retry.res.ok && ((!isBroken(retryTxt, retryFr) && isBroken(outTxt, finishReason)) || retryTxt.length > outTxt.length)) {
+      if (!outTxt) {
+        // رد فارغ: نعيد التوليد مرة واحدة بحد طول أكبر
+        const retryBody = {
+          ...sanitizedBody,
+          generationConfig: { ...sanitizedBody.generationConfig, maxOutputTokens: 8192 }
+        };
+        const retry = await postWithRetry(endpoint, GEMINI_API_KEY, retryBody, 1);
+        if (retry.res.ok && extractText(retry.data?.candidates?.[0])) {
           apiRes = retry.res;
           data = retry.data;
+        }
+      } else if (isBroken(outTxt, finishReason) && Date.now() - startedAt < 38000) {
+        // رد مقطوع: نطلب "إكمال" ما كُتب فقط ثم ندمجه في رد واحد كامل (بدل إعادة توليد الرد كله)
+        const openFence = ((outTxt.match(/```/g) || []).length % 2) === 1;
+        const contBody = {
+          ...sanitizedBody,
+          contents: [
+            ...sanitizedBody.contents,
+            { role: "model", parts: [{ text: outTxt }] },
+            { role: "user", parts: [{ text: "أكمل ردّك السابق من النقطة التي توقّف عندها تمامًا، دون تكرار أي جزء منه ودون مقدّمة، واختم الرد بشكل كامل. وإذا كان الرد السابق مكتملًا فعلًا فأجب بالعلامة ✓ فقط." }] }
+          ],
+          generationConfig: { ...sanitizedBody.generationConfig, maxOutputTokens: 4096 }
+        };
+        const cont = await postWithRetry(endpoint, GEMINI_API_KEY, contBody, 0);
+        const cCand = cont.data?.candidates?.[0];
+        const cTxt = extractText(cCand);
+        if (cont.res.ok && cTxt.length > 2 && !/^[✓✔☑\s]+$/u.test(cTxt)) {
+          const sep = openFence || /\n$/.test(outTxt) ? "\n" : " ";
+          data = {
+            ...data,
+            candidates: [{
+              ...cand,
+              content: { ...(cand?.content || {}), role: "model", parts: [{ text: outTxt + sep + cTxt }] },
+              finishReason: String(cCand?.finishReason || "STOP")
+            }]
+          };
         }
       }
     }
