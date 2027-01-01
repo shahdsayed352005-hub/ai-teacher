@@ -4375,11 +4375,34 @@ applyUserGreeting();
     const oldTxt = span ? span.textContent : "";
     const isAr = (document.documentElement.lang || "ar").startsWith("ar");
     if (getSelectedTtsVoice() === "browser") {
+      const voices = (window.speechSynthesis?.getVoices && window.speechSynthesis.getVoices()) || [];
+      const arVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(base));
+      if (base === "ar" && !arVoice && typeof playNaturalTts === "function") {
+        if (testBtn) testBtn.disabled = true;
+        if (span) span.textContent = isAr ? "جاري تشغيل الصوت الطبيعي..." : "Playing natural voice...";
+        unlockSharedAudio();
+        const ok = await playNaturalTts(phrase, lang);
+        if (testBtn) testBtn.disabled = false;
+        if (span) span.textContent = oldTxt;
+        let statusEl = document.getElementById("voiceTestStatus");
+        if (!statusEl && testBtn?.parentElement) {
+          statusEl = document.createElement("p");
+          statusEl.id = "voiceTestStatus";
+          statusEl.className = "text-[11px] text-center font-medium";
+          testBtn.parentElement.appendChild(statusEl);
+        }
+        if (statusEl) {
+          statusEl.textContent = ok
+            ? (isAr ? "جهازك لا يحتوي على صوت عربي محلي — تم التشغيل بالصوت الطبيعي تلقائيًا ✅" : "No local Arabic voice found — played with natural voice.")
+            : (isAr ? "تعذّر تشغيل الصوت الآن — تأكدي من رفع صوت الميديا والاتصال." : "Could not play audio right now.");
+          statusEl.className = `text-[11px] text-center font-medium ${ok ? "text-emerald-400" : "text-amber-400"}`;
+        }
+        return;
+      }
       if ("speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(phrase);
-        const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
-        utter.lang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
-        if (voice) utter.voice = voice;
+        utter.lang = arVoice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
+        if (arVoice) utter.voice = arVoice;
         utter.rate = getSpeechRate();
         window.speechSynthesis.speak(utter);
       }
