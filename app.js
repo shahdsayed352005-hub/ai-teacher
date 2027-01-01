@@ -1800,25 +1800,46 @@ async function speakTextForCall(text, lang, onDone) {
   const isAr = (document.documentElement.lang || "ar").startsWith("ar");
   // يعمل صوت المتصفح الافتراضي مجانًا بلا حدود (كافتراضي أو بعد حد 25 رد يوميًا / HTTP 429)
   if (callState.voiceEngine === "browser" && "speechSynthesis" in window) {
-    const chunks = splitIntoSpeechChunks(clean);
+    const chunks = splitIntoSpeechChunks(clean)
+      .map((c) => _stripEmojisForSpeech(c))
+      .filter((c) => c && c.length > 0);
+    if (!chunks.length) { if (onDone) onDone(); return; }
     const voice = typeof pickBestVoice === "function" ? pickBestVoice(lang) : null;
     const speechLang = voice?.lang || (lang === "ar-001" ? "ar-SA" : lang);
     let idx = 0;
+    let chunkTimer = null;
     setCallVisual("speaking", isAr ? "يتحدث بالصوت الافتراضي..." : "Speaking (default voice)...");
     const speakNext = () => {
+      clearTimeout(chunkTimer);
       if (!callState.active || idx >= chunks.length) {
         if (onDone) onDone();
         return;
       }
-      const utter = new SpeechSynthesisUtterance(_stripEmojisForSpeech(chunks[idx++]));
+      const part = chunks[idx++];
+      let advanced = false;
+      const advance = () => {
+        if (advanced) return;
+        advanced = true;
+        clearTimeout(chunkTimer);
+        speakNext();
+      };
+      const utter = new SpeechSynthesisUtterance(part);
       utter.lang = speechLang;
       if (voice) utter.voice = voice;
       utter.rate = getSpeechRate();
-      utter.onend = speakNext;
-      utter.onerror = () => { if (onDone) onDone(); };
-      window.speechSynthesis.speak(utter);
+      utter.onend = advance;
+      utter.onerror = advance;
+      // حماية من تعليق صوت المتصفح وعدم إطلاق onend على أندرويد/كروم
+      chunkTimer = setTimeout(advance, Math.max(5000, part.length * 140));
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        window.speechSynthesis.speak(utter);
+      } catch {
+        advance();
+      }
     };
-    speakNext();
+    // مهلة قصيرة بعد cancel() حتى لا يسقط أول جملة في كروم/أندرويد
+    setTimeout(() => { if (callState.active) speakNext(); else if (onDone) onDone(); }, 60);
     return;
   }
 
@@ -1884,6 +1905,7 @@ function startListeningCycle() {
     const transcript = event.results?.[0]?.[0]?.transcript?.trim();
     if (!transcript || !callState.active || finished) return;
     finished = true;
+    try { rec.abort(); } catch {}
     callState.errStreak = 0;
     callState.processing = true;
     const frame = captureCallFrame();
@@ -1920,8 +1942,8 @@ function startListeningCycle() {
       callState.processing = false;
       if (callState.active && !callState.muted) startListeningCycle();
     };
-    const watchdog = setTimeout(done, 60000);
-    speakTextForCall(result.reply, el.callLangSelect.value, done);
+    const watchdog = setTimeout(done, 25000);
+    Promise.resolve(speakTextForCall(result.reply, el.callLangSelect.value, done)).catch(done);
   };
 
   rec.onerror = (e) => {
