@@ -2843,17 +2843,31 @@ document.querySelectorAll(".quick-prompt").forEach(btn => {
   btn.addEventListener("click", () => handleSendMessage(btn.innerText.trim()));
 });
 
+let _userDisabledProxy = false;
+el.useProxyToggle.addEventListener("change", () => {
+  _userDisabledProxy = !el.useProxyToggle.checked;
+});
+
 async function autoDetectSecureProxy() {
+  if (_userDisabledProxy || el.useProxyToggle.checked) return;
   try {
-    const res = await fetch("/api/health", { method: "GET" });
+    const res = await fetch("/api/health", { method: "GET", cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    if (data && data.ok && data.keyConfigured) {
+    if (data && data.ok && data.keyConfigured && !_userDisabledProxy) {
       el.useProxyToggle.checked = true;
       updateApiBadge();
     }
   } catch {}
 }
+
+window.addEventListener("online", () => { autoDetectSecureProxy(); });
+window.addEventListener("focus", () => {
+  if (navigator.onLine && !el.useProxyToggle.checked) autoDetectSecureProxy();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && navigator.onLine && !el.useProxyToggle.checked) autoDetectSecureProxy();
+});
 
 renderSavedChats();
 (function restoreLastActiveSavedChat() {
@@ -2865,6 +2879,9 @@ renderSavedChats();
 })();
 updateApiBadge();
 autoDetectSecureProxy();
+setTimeout(() => {
+  if (navigator.onLine && !el.useProxyToggle.checked && !_userDisabledProxy) autoDetectSecureProxy();
+}, 3000);
 if (window.lucide) window.lucide.createIcons();
 
 
