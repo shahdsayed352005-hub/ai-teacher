@@ -52,7 +52,10 @@ function readList() {
   }
 }
 
-export default function handler(req, res) {
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://tuzbaqyyrzqdsgndhhzq.supabase.co";
+const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_2I9S6JSk1QoOlL6O5-RMHw_9NRFG9cv";
+
+export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method Not Allowed" });
   }
@@ -93,6 +96,21 @@ export default function handler(req, res) {
     fs.writeFileSync(TMP_FILE, JSON.stringify(list.slice(-1000), null, 2), "utf-8");
   } catch {}
 
-  console.log(`[AI Teacher Rating] ${stars}/5${cleanComment ? " | with comment" : ""}`);
-  return res.status(200).json({ ok: true });
+  let savedCloud = false;
+  try {
+    const sbRes = await fetch(`${SUPABASE_URL}/rest/v1/feedback`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify({ rating: stars, comment: cleanComment })
+    });
+    savedCloud = sbRes.ok;
+  } catch {}
+
+  console.log(`[AI Teacher Rating] ${stars}/5${cleanComment ? " | with comment" : ""} | cloud=${savedCloud}`);
+  return res.status(200).json({ ok: true, savedCloud });
 }
