@@ -3202,6 +3202,10 @@ if (ratingEl.modal) {
       addLearnedNote(payload.comment);
     }
     if (typeof loadRatingHighlights === "function") loadRatingHighlights();
+    const storeRateBtn = document.getElementById("btnRateOnStore");
+    if (storeRateBtn) {
+      storeRateBtn.classList.toggle("hidden", selectedRatingStars < 4);
+    }
     ratingEl.formView.classList.add("hidden");
     ratingEl.successView.classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
